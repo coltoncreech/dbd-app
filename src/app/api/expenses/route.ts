@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { json } from "@/lib/http";
 import { newId } from "@/lib/ids";
 import { dollarsToCents } from "@/lib/money";
+import { sniffReceiptImage } from "@/lib/receipt";
 import { getSettings } from "@/lib/settings";
 import { todayInTz } from "@/lib/tz";
 
@@ -32,7 +33,8 @@ export async function POST(request: Request) {
   if (file instanceof File && file.size > 0) {
     if (file.size > 2_000_000) return json({ error: "Receipt photo must be under 2 MB" }, 400);
     bytes = Buffer.from(await file.arrayBuffer());
-    mime = file.type || "image/jpeg";
+    mime = sniffReceiptImage(bytes);
+    if (!mime) return json({ error: "Receipt must be a photo" }, 400);
   }
   const id = newId();
   await sql(
