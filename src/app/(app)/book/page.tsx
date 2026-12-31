@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { DayBusy } from "@/components/DayBusy";
 import { api } from "@/lib/client";
 
 type Client = { id: string; name: string };
@@ -19,6 +20,7 @@ export default function BookPage() {
   const [warning, setWarning] = useState("");
   const [savedId, setSavedId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [timezone, setTimezone] = useState("America/Denver");
 
   useEffect(() => {
     Promise.all([
@@ -28,6 +30,7 @@ export default function BookPage() {
     ]).then(([c, s, me]) => {
       setClients(c.clients);
       setServices(s.services.filter((svc) => svc.active));
+      setTimezone(me.settings.timezone);
       setDate(new Intl.DateTimeFormat("en-CA", { timeZone: me.settings.timezone }).format(new Date()));
     });
   }, []);
@@ -132,6 +135,7 @@ export default function BookPage() {
           {busy ? "Booking…" : savedId ? "Saved" : "Save appointment"}
         </button>
       </div>
+      {date ? <DayBusy date={date} time={time} durationMinutes={duration} timezone={timezone} /> : null}
     </div>
   );
 }

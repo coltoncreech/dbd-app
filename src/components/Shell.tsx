@@ -9,6 +9,7 @@ type Me = {
   user: { name: string; email: string; isDemo: boolean };
   smsMode: string;
   calendarMode: string;
+  calendar?: { needsPersonalConsent?: boolean };
   square?: { mode: string };
   settings: { timezone: string };
 };
@@ -52,6 +53,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {me?.user.isDemo ? (
           <div className="banner banner-sample">
             Sample data is loaded so you can try booking, checkout, and P&amp;L before real clients are imported.
+          </div>
+        ) : null}
+        {me?.calendar?.needsPersonalConsent ? (
+          <div className="banner banner-dry">
+            Google is connected for the studio calendar. Allow personal calendars so the day and week can show life events.{" "}
+            <a href="/api/auth/google">Allow personal calendars</a>
           </div>
         ) : null}
         {me && (me.calendarMode === "dry-run" || me.smsMode === "square-dry-run" || me.smsMode === "dry-run") ? (

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { DayBusy } from "@/components/DayBusy";
 import { api } from "@/lib/client";
 
 type Appt = {
@@ -140,6 +141,7 @@ export default function AppointmentPage() {
           Reschedule
         </button>
       </div>
+      {date ? <DayBusy date={date} time={time} durationMinutes={appt.duration_minutes} timezone={timezone} /> : null}
       <div className="row">
         {!appt.checked_out && appt.status !== "cancelled" ? (
           <Link href={`/appointments/${appt.id}/checkout`} className="btn" style={{ flex: 1 }}>

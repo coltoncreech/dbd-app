@@ -1,5 +1,6 @@
 import { calendarStatus, syncCalendar } from "./calendar";
 import { sql } from "./db";
+import { syncPersonalCalendars } from "./personal";
 import { sendDueReminders } from "./sms";
 import { squareStatus, syncSquareBookings } from "./square";
 
@@ -11,6 +12,7 @@ export type StudioSyncResult = {
   reminders: number;
   calendar: { mode: string; pulled: number; error?: string };
   square: { mode: string; imported: number; updated: number; error?: string };
+  personal: { mode: string; pulled: number; needsConsent?: boolean; error?: string };
 };
 
 export async function runStudioSync(opts?: { force?: boolean; fullSquare?: boolean }): Promise<StudioSyncResult> {
@@ -21,13 +23,15 @@ export async function runStudioSync(opts?: { force?: boolean; fullSquare?: boole
       reminders: 0,
       calendar: { mode: (await calendarStatus()).mode, pulled: 0 },
       square: { mode: (await squareStatus()).mode, imported: 0, updated: 0 },
+      personal: { mode: (await calendarStatus()).mode, pulled: 0 },
     };
   }
   await markPolled();
   const reminders = await sendDueReminders();
   const calendar = await syncCalendar();
+  const personal = await syncPersonalCalendars(force);
   const square = await syncSquareBookings({ full: Boolean(opts?.fullSquare) });
-  return { skipped: false, reminders, calendar, square };
+  return { skipped: false, reminders, calendar, personal, square };
 }
 
 export function startStudioPoller(): void {

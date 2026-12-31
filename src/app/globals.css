@@ -179,6 +179,16 @@ button, a, input, select, textarea {
   border-color: var(--rose);
 }
 
+.personal-block {
+  background: #ece9e8;
+  color: #5c5654;
+  border: 1px dashed #c8c2c0;
+  border-radius: 22px;
+  padding: 14px 16px;
+}
+
+.personal-block .muted { color: #7d7674; }
+
 .muted { color: var(--muted); }
 .row { display: flex; gap: 8px; align-items: center; }
 .stack { display: flex; flex-direction: column; gap: 12px; }

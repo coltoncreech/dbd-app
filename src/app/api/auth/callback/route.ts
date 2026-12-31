@@ -35,11 +35,13 @@ export async function GET(request: Request) {
     access_token?: string;
     refresh_token?: string;
     expires_in?: number;
+    scope?: string;
   };
   if (!tokens.access_token) {
     login.searchParams.set("error", "token");
     return Response.redirect(login);
   }
+  const scopes = tokens.scope || (await grantedScopes(tokens.access_token));
 
   const profileRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
     headers: { authorization: `Bearer ${tokens.access_token}` },
@@ -56,6 +58,7 @@ export async function GET(request: Request) {
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token,
     expiresIn: tokens.expires_in,
+    scopes,
   });
   await ensureStudioCalendar().catch(async (error: unknown) => {
     const message = error instanceof Error ? error.message : "Could not create the Done by Darcee calendar";
@@ -70,4 +73,12 @@ export async function GET(request: Request) {
       "set-cookie": sessionCookie(session),
     },
   });
+}
+
+async function grantedScopes(accessToken: string): Promise<string> {
+  const response = await fetch(
+    `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`,
+  );
+  const json = (await response.json()) as { scope?: string };
+  return json.scope ?? "";
 }

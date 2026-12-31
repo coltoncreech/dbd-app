@@ -111,10 +111,33 @@ Square bookings can also be imported live from Settings after Square is connecte
 
 - On the first Google connect, the app creates a separate secondary calendar named **Done by Darcee** if this app has not already created one. Settings can switch among calendars this app created.
 - That calendar is rose-colored and can be turned on or off in Google Calendar. Personal events stay on the other calendars.
-- The app asks only for `https://www.googleapis.com/auth/calendar.app.created`, plus sign-in identity. It reads and writes events only on the stored studio calendar ID. It never uses the personal calendar.
-- App bookings, reschedules, and cancels push to that calendar when Google is connected.
-- The app polls that calendar when the studio opens, on pull-to-refresh, and on a timer while the app is running. Calendar moves and deletes sync back. Events created on the studio calendar appear as unlinked until a client is attached.
+- Studio writes use `https://www.googleapis.com/auth/calendar.app.created`. The app reads and writes appointment events only on the stored studio calendar ID.
+- To show life events while booking, also add these read-only scopes in Google Auth Platform → Data Access:
+  - `https://www.googleapis.com/auth/calendar.calendarlist.readonly` — list the calendars on the account
+  - `https://www.googleapis.com/auth/calendar.events.readonly` — read event titles and times
+- Sign-in also asks for `openid`, `email`, and `profile`.
+- Settings lists the other calendars. The primary calendar is selected by default. Titles show by default, or Settings can show only Busy.
+- Personal events appear as gray blocks on Today, Week, Book, and Reschedule. A time that overlaps one shows a warning, and the appointment can still be saved.
+- The app never writes to a personal calendar.
+- If Google was connected before these read scopes were added, the app asks to allow personal calendars again. The earlier studio permission stays in place.
+- App bookings, reschedules, and cancels push to the studio calendar when Google is connected.
+- The app polls the studio calendar and the chosen personal calendars when the studio opens, on pull-to-refresh, and on a timer while the app is running. Personal events are cached for the visible range. Calendar moves and deletes sync back. Events created on the studio calendar appear as unlinked until a client is attached.
 - Unlinked events are never texted.
+
+## Google Calendar setup
+
+Use Darcee’s Google account.
+
+1. Open Google Cloud Console and create a project.
+2. Turn on the Google Calendar API.
+3. Configure Google Auth Platform. Leave the app in Testing and add Darcee and Colton as test users.
+4. Under Data Access, add these scopes:
+   - `https://www.googleapis.com/auth/calendar.app.created`
+   - `https://www.googleapis.com/auth/calendar.calendarlist.readonly`
+   - `https://www.googleapis.com/auth/calendar.events.readonly`
+5. Create a Web application OAuth client with redirect URI `https://done-by-darcee.apps.grok.bot/api/auth/callback`.
+6. Save the client ID and secret in App Secrets, along with `ALLOWED_EMAILS`.
+7. In the app, connect Google Calendar. If it was connected earlier, tap Allow personal calendars and approve the new read access.
 
 ## Books
 

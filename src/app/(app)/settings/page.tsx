@@ -42,6 +42,12 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState("");
   const [squareNote, setSquareNote] = useState("");
   const [calendars, setCalendars] = useState<Array<{ id: string; name: string }>>([]);
+  const [personal, setPersonal] = useState<{
+    mode: string;
+    needsConsent: boolean;
+    showTitles: boolean;
+    calendars: Array<{ id: string; name: string; primary: boolean; selected: boolean }>;
+  } | null>(null);
 
   async function load() {
     const data = await api<{
@@ -58,6 +64,32 @@ export default function SettingsPage() {
     setServices(mapped.services);
     const studio = await api<{ calendars: Array<{ id: string; name: string }> }>("/api/calendar").catch(() => ({ calendars: [] }));
     setCalendars(studio.calendars);
+    const life = await api<{
+      mode: string;
+      needsConsent: boolean;
+      showTitles: boolean;
+      calendars: Array<{ id: string; name: string; primary: boolean; selected: boolean }>;
+    }>("/api/personal/settings").catch(() => null);
+    setPersonal(life);
+  }
+
+  async function savePersonal(next: {
+    showTitles: boolean;
+    calendars: Array<{ id: string; name: string; primary: boolean; selected: boolean }>;
+  }) {
+    const saved = await api<{
+      mode: string;
+      needsConsent: boolean;
+      showTitles: boolean;
+      calendars: Array<{ id: string; name: string; primary: boolean; selected: boolean }>;
+    }>("/api/personal/settings", {
+      method: "PATCH",
+      body: JSON.stringify({
+        showTitles: next.showTitles,
+        selectedIds: next.calendars.filter((calendar) => calendar.selected).map((calendar) => calendar.id),
+      }),
+    });
+    setPersonal(saved);
   }
 
   useEffect(() => {
@@ -94,7 +126,7 @@ export default function SettingsPage() {
       <div className="card stack">
         <strong>Studio calendar</strong>
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Nail appointments stay on a separate Google calendar named Done by Darcee, in rose, so it can be turned on or off without mixing with personal events. The app never reads or writes the personal calendar.
+          Nail appointments stay on a separate Google calendar named Done by Darcee, in rose, so it can be turned on or off without mixing with personal events. The app writes only to that studio calendar.
         </p>
         {meta.googleConfigured ? (
           <a className="btn" href="/api/auth/google">
@@ -137,6 +169,54 @@ export default function SettingsPage() {
               Use the Done by Darcee calendar
             </button>
           </>
+        ) : null}
+      </div>
+
+      <div className="card stack">
+        <strong>Life calendars</strong>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          Choose which other Google calendars count as busy. The app only reads them. Personal events show in gray on the day, week, and booking screens. The primary calendar is on by default.
+        </p>
+        {personal?.needsConsent ? (
+          <a className="btn" href="/api/auth/google">
+            Allow personal calendars
+          </a>
+        ) : null}
+        {personal?.mode === "dry-run" ? (
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+            Sample life events are showing until Google is connected.
+          </p>
+        ) : null}
+        {personal?.calendars.map((calendar) => (
+          <label key={calendar.id} className="row" style={{ minHeight: 48 }}>
+            <input
+              type="checkbox"
+              checked={calendar.selected}
+              onChange={(e) => {
+                if (!personal) return;
+                const calendars = personal.calendars.map((item) =>
+                  item.id === calendar.id ? { ...item, selected: e.target.checked } : item,
+                );
+                void savePersonal({ showTitles: personal.showTitles, calendars });
+              }}
+            />
+            <span>
+              {calendar.name}
+              {calendar.primary ? " · primary" : ""}
+            </span>
+          </label>
+        ))}
+        {personal ? (
+          <label className="row" style={{ minHeight: 48 }}>
+            <input
+              type="checkbox"
+              checked={!personal.showTitles}
+              onChange={(e) => {
+                void savePersonal({ showTitles: !e.target.checked, calendars: personal.calendars });
+              }}
+            />
+            <span>Show only Busy instead of event titles</span>
+          </label>
         ) : null}
       </div>
 

@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { decryptSecret, encryptSecret } from "./crypto";
+import { hasPersonalReadScopes } from "./google";
 import { newId } from "./ids";
 import { googleConfigured, getSettings } from "./settings";
 
@@ -15,6 +16,7 @@ export type CalendarStatus = {
   lastSyncAt: string | null;
   lastSyncError: string | null;
   email: string | null;
+  needsPersonalConsent: boolean;
 };
 
 export type AppCalendar = {
@@ -30,8 +32,9 @@ export async function calendarStatus(): Promise<CalendarStatus> {
     last_sync_at: string | null;
     last_sync_error: string | null;
     refresh_token_enc: string | null;
+    granted_scopes: string | null;
   }>(
-    "select email, calendar_id, calendar_name, last_sync_at, last_sync_error, refresh_token_enc from google_accounts order by email limit 1",
+    "select email, calendar_id, calendar_name, last_sync_at, last_sync_error, refresh_token_enc, granted_scopes from google_accounts order by email limit 1",
   );
   const row = rows[0];
   const connected = Boolean(row?.refresh_token_enc && googleConfigured());
@@ -43,6 +46,7 @@ export async function calendarStatus(): Promise<CalendarStatus> {
     lastSyncAt: row?.last_sync_at ?? null,
     lastSyncError: row?.last_sync_error ?? null,
     email: row?.email ?? null,
+    needsPersonalConsent: connected && !hasPersonalReadScopes(row?.granted_scopes),
   };
 }
 
@@ -51,19 +55,25 @@ export async function storeGoogleTokens(opts: {
   accessToken: string;
   refreshToken?: string;
   expiresIn?: number;
+  scopes?: string;
 }): Promise<void> {
   const accessEnc = await encryptSecret(opts.accessToken);
   const refreshEnc = opts.refreshToken ? await encryptSecret(opts.refreshToken) : null;
   const expiry = new Date(Date.now() + (opts.expiresIn ?? 3500) * 1000).toISOString();
   await sql(
-    `insert into google_accounts (email, refresh_token_enc, access_token_enc, token_expiry)
-     values ($1,$2,$3,$4)
+    `insert into google_accounts (email, refresh_token_enc, access_token_enc, token_expiry, granted_scopes)
+     values ($1,$2,$3,$4,$5)
      on conflict (email) do update set
        access_token_enc = excluded.access_token_enc,
        token_expiry = excluded.token_expiry,
-       refresh_token_enc = coalesce(excluded.refresh_token_enc, google_accounts.refresh_token_enc)`,
-    [opts.email.toLowerCase(), refreshEnc, accessEnc, expiry],
+       refresh_token_enc = coalesce(excluded.refresh_token_enc, google_accounts.refresh_token_enc),
+       granted_scopes = coalesce(excluded.granted_scopes, google_accounts.granted_scopes)`,
+    [opts.email.toLowerCase(), refreshEnc, accessEnc, expiry, opts.scopes?.trim() || null],
   );
+}
+
+export async function googleAccessToken(): Promise<string | null> {
+  return accessToken();
 }
 
 export async function pushAppointment(appointmentId: string): Promise<void> {
@@ -94,6 +104,7 @@ export async function pushAppointment(appointmentId: string): Promise<void> {
   };
 
   if (appt.status === "cancelled" && appt.google_event_id) {
+    assertStudioCalendar(calendarId, status.email!);
     await fetch(
       `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(appt.google_event_id)}`,
       { method: "DELETE", headers: { authorization: `Bearer ${token}` } },
@@ -102,6 +113,7 @@ export async function pushAppointment(appointmentId: string): Promise<void> {
   }
 
   if (appt.google_event_id) {
+    assertStudioCalendar(calendarId, status.email!);
     await fetch(
       `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(appt.google_event_id)}`,
       {
@@ -113,6 +125,7 @@ export async function pushAppointment(appointmentId: string): Promise<void> {
     return;
   }
 
+  assertStudioCalendar(calendarId, status.email!);
   const created = await fetch(
     `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`,
     {
@@ -447,12 +460,13 @@ async function accessToken(): Promise<string | null> {
       grant_type: "refresh_token",
     }),
   });
-  const json = (await response.json()) as { access_token?: string; expires_in?: number };
+  const json = (await response.json()) as { access_token?: string; expires_in?: number; scope?: string };
   if (!json.access_token) return null;
   await storeGoogleTokens({
     email: row.email,
     accessToken: json.access_token,
     expiresIn: json.expires_in,
+    scopes: json.scope,
   });
   return json.access_token;
 }
