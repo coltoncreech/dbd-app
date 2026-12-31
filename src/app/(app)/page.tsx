@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { api } from "@/lib/client";
+
+type Appt = {
+  id: string;
+  client_name: string | null;
+  title: string;
+  start_at: string;
+  duration_minutes: number;
+  status: string;
+  confirmation_status: string;
+  checked_out: boolean;
+  services: Array<{ name: string }>;
+};
+
+export default function TodayPage() {
+  const [date, setDate] = useState("");
+  const [timezone, setTimezone] = useState("America/Denver");
+  const [appointments, setAppointments] = useState<Appt[]>([]);
+  const [error, setError] = useState("");
+
+  async function load(nextDate?: string) {
+    const me = await api<{ settings: { timezone: string } }>("/api/auth/me");
+    setTimezone(me.settings.timezone);
+    const day =
+      nextDate ||
+      new Intl.DateTimeFormat("en-CA", { timeZone: me.settings.timezone }).format(new Date());
+    setDate(day);
+    const data = await api<{ appointments: Appt[] }>(`/api/appointments?view=day&date=${day}`);
+    setAppointments(data.appointments);
+  }
+
+  useEffect(() => {
+    load().catch((err: Error) => setError(err.message));
+  }, []);
+
+  function shift(days: number) {
+    const [y, m, d] = date.split("-").map(Number);
+    const next = new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+    load(next).catch((err: Error) => setError(err.message));
+  }
+
+  return (
+    <div className="stack">
+      <div className="spread">
+        <button className="btn btn-ghost" onClick={() => shift(-1)}>
+          Prev
+        </button>
+        <div style={{ textAlign: "center" }}>
+          <div className="display" style={{ fontSize: 24 }}>
+            {date
+              ? new Date(`${date}T12:00:00`).toLocaleDateString("en-US", {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })
+              : "Today"}
+          </div>
+          <div className="muted" style={{ fontSize: 13 }}>
+            Day agenda
+          </div>
+        </div>
+        <button className="btn btn-ghost" onClick={() => shift(1)}>
+          Next
+        </button>
+      </div>
+      {error ? <div className="banner banner-dry">{error}</div> : null}
+      {appointments.length === 0 ? (
+        <div className="card muted">No appointments on this day.</div>
+      ) : (
+        appointments.map((appt) => (
+          <Link key={appt.id} href={`/appointments/${appt.id}`} className="card" style={{ textDecoration: "none", color: "inherit" }}>
+            <div className="spread">
+              <strong>
+                {new Date(appt.start_at).toLocaleTimeString("en-US", {
+                  timeZone: timezone,
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+              </strong>
+              <span className="muted">{appt.duration_minutes} min</span>
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 800, marginTop: 4 }}>
+              {appt.client_name || "Unlinked calendar event"}
+            </div>
+            <div className="muted">
+              {appt.services.map((s) => s.name).join(", ") || appt.title}
+            </div>
+            <div className="row" style={{ marginTop: 8, flexWrap: "wrap" }}>
+              <span className="chip">{appt.status}</span>
+              {appt.confirmation_status === "confirmed" ? <span className="chip on">Confirmed</span> : null}
+              {appt.checked_out ? <span className="chip">Checked out</span> : null}
+              {!appt.client_name ? <span className="chip">Needs client</span> : null}
+            </div>
+          </Link>
+        ))
+      )}
+      <Link href="/book" className="btn">
+        Book appointment
+      </Link>
+    </div>
+  );
+}
