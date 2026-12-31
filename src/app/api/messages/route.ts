@@ -1,7 +1,8 @@
 import { requireApiUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { json } from "@/lib/http";
-import { twilioConfigured } from "@/lib/settings";
+import { getSettings, twilioConfigured } from "@/lib/settings";
+import { squareStatus } from "@/lib/square";
 
 export const dynamic = "force-dynamic";
 
@@ -15,5 +16,15 @@ export async function GET(request: Request) {
      order by m.created_at desc
      limit 100`,
   );
-  return json({ messages, mode: twilioConfigured() ? "live" : "dry-run" });
+  const settings = await getSettings();
+  const square = await squareStatus();
+  const mode =
+    square.mode === "live"
+      ? "square"
+      : settings.twilioBackupEnabled
+        ? twilioConfigured()
+          ? "twilio-backup"
+          : "dry-run"
+        : "square-dry-run";
+  return json({ messages, mode, squareMode: square.mode, twilioBackupEnabled: settings.twilioBackupEnabled });
 }

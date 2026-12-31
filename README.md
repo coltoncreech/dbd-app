@@ -1,8 +1,8 @@
 # Done by Darcee
 
-Mobile-first studio app for scheduling, client texts, checkout, expenses, and P&L. It replaces Square Appointments (scheduling + texts) and the income/expense Google Sheet.
+Mobile-first studio app for scheduling, checkout, expenses, and P&L. Darcee books every appointment. Clients do not self-book.
 
-There is no client self-booking. Darcee books every appointment.
+Square Appointments stays the client texting route, because clients already have Square's number saved. Twilio is an optional backup and is off by default. Google Calendar stays the studio calendar on a dedicated **Done by Darcee** calendar.
 
 ## Run locally
 
@@ -13,13 +13,13 @@ env -u DATABASE_URL npm run dev
 
 Open http://localhost:3000. Until Google OAuth is configured, use **Enter demo studio**. Sample clients, appointments, and books load automatically.
 
+Square and Twilio stay in dry-run until their secrets are set. A booking still saves in the app. The booking screen shows **not in Square — no texts**.
+
 ## Sign-in
 
 Everything is locked behind sign-in.
 
 When `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, only Google accounts on the allowlist can enter. The allowlist is `ALLOWED_EMAILS` (comma-separated) plus any extra emails saved in Settings.
-
-Darcee and Colton’s addresses can be added later.
 
 Until Google is configured, the published app offers labeled demo access so the sample studio can be tried. Turn that off by adding the Google secrets, and do not import real client data until the allowlist is in place.
 
@@ -31,17 +31,67 @@ Until Google is configured, the published app offers labeled demo access so the 
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client |
 | `GOOGLE_REDIRECT_URI` | Exact callback, `https://<app-host>/api/auth/callback` |
 | `ALLOWED_EMAILS` | Darcee and Colton Google addresses |
-| `TWILIO_ACCOUNT_SID` | Twilio account |
-| `TWILIO_AUTH_TOKEN` | Twilio auth token |
-| `TWILIO_FROM_NUMBER` | Twilio sending number, E.164 |
+| `SQUARE_APPLICATION_ID` | Square application ID |
+| `SQUARE_APPLICATION_SECRET` | Square application secret |
+| `SQUARE_ENVIRONMENT` | `production` or `sandbox` |
+| `SQUARE_REDIRECT_URI` | Optional exact callback. Defaults to `https://<app-host>/api/square/callback` |
+| `TWILIO_ACCOUNT_SID` | Optional Twilio backup |
+| `TWILIO_AUTH_TOKEN` | Optional Twilio backup |
+| `TWILIO_FROM_NUMBER` | Optional Twilio backup, E.164 |
 | `TWILIO_WEBHOOK_URL` | Public inbound URL, `https://<app-host>/api/twilio/inbound` |
 | `CRON_SECRET` | Optional bearer token for `/api/cron/reminders` |
 
-Google Calendar uses a dedicated **Done by Darcee** calendar on the signed-in Google account. The OAuth consent screen needs the Calendar scope.
+Paste Square credentials into the published app's secrets, not into the Square Developer Console beyond copying them. After the secrets are saved, open **Settings** and tap **Connect Square**.
 
-If Twilio secrets are missing, SMS runs in dry-run mode and logs messages instead of sending. US 10DLC registration is separate.
+If Square secrets are missing, Square runs in dry-run mode. Bookings stay in the app and Calendar, and Square does not text.
+
+If Twilio backup is off, the app does not send Twilio texts. Turn the backup on in Settings only when Square cannot text. If Twilio secrets are missing while the backup is on, backup texts are logged and not sent.
 
 If Google Calendar is not connected, appointments stay in the app and Calendar sync is labeled dry-run.
+
+## Square developer application
+
+Darcee creates this with her own Square login. Use the Production credentials for the live studio.
+
+1. Open [https://developer.squareup.com](https://developer.squareup.com) and sign in with the Square account that owns Done by Darcee Appointments.
+2. Open the Developer Console and create an application. Name it something like `Done by Darcee`.
+3. Open that application. At the top of the page, switch to **Production**.
+4. In the left pane, open **OAuth**.
+5. Under Redirect URL, choose Update and enter exactly:
+   `https://<app-host>/api/square/callback`
+   Use the published app host. Square requires HTTPS. Choose Confirm.
+6. Copy the **Application ID**.
+7. Next to **Application Secret**, choose Show and copy the secret.
+8. Paste those two values into the app secrets as `SQUARE_APPLICATION_ID` and `SQUARE_APPLICATION_SECRET`. Set `SQUARE_ENVIRONMENT` to `production`.
+9. In the app, open Settings and tap **Connect Square**. Sign in to the same Square account and allow the requested permissions.
+
+The app asks for:
+
+- `APPOINTMENTS_READ`
+- `APPOINTMENTS_WRITE`
+- `APPOINTMENTS_ALL_READ`
+- `APPOINTMENTS_BUSINESS_SETTINGS_READ`
+- `CUSTOMERS_READ`
+- `CUSTOMERS_WRITE`
+- `ITEMS_READ`
+- `MERCHANT_PROFILE_READ`
+
+It does not ask for `APPOINTMENTS_ALL_WRITE`. On the free Appointments plan, that permission makes Square treat booking writes as seller-level, and CreateBooking returns a subscription 403. Buyer-level writes are what the free plan allows.
+
+Settings shows `BusinessBookingProfile.support_seller_level_writes`. On the free plan this is expected to be false. Buyer-level booking still works when it is false.
+
+After connecting, import Square services if needed and map any app service whose name does not already match a Square service. Then use **Import Square bookings** to bring in future appointments and history, including bookings made directly in Square.
+
+## Square booking rules
+
+- A booking, reschedule, or cancel in the app creates, updates, or cancels the matching Square booking.
+- The client is matched to a Square customer by phone, and created in Square if missing.
+- The service must be mapped to a Square catalog service variation.
+- The Square booking id is stored on the appointment.
+- Buyer-level bookings must fit Square's bookable availability and cannot overlap.
+- The free plan lets the app change only bookings the app created. Bookings made in Square can be imported and shown, and the app will say so if a later change cannot be written back to Square.
+- If Square rejects the time, the booking screen says so, for example **Square says that time isn't available**. The appointment can still be saved in the app and Calendar, with a **not in Square — no texts** warning.
+- Square sends the client confirmation, change, cancellation, and reminder texts for bookings that landed in Square.
 
 ## Imports
 
@@ -54,15 +104,14 @@ Use **More → Import CSVs**.
 
 Sample files are in `samples/`.
 
-## Calendar and texts
+Square bookings can also be imported live from Settings after Square is connected.
+
+## Calendar
 
 - App bookings, reschedules, and cancels push to the Done by Darcee calendar when Google is connected.
 - Calendar moves and deletes sync back. Events created in Calendar appear as unlinked until a client is attached.
 - Unlinked events are never texted.
-- Clients are never texted without SMS consent, and STOP is respected.
-- Confirmation, reschedule, cancel, and ~24h reminders are idempotent. Reminder timing is in Settings.
-- Clients can reply C or YES to confirm.
 
 ## Books
 
-Checkout records price, discount, tip, payment method, split payments, credit, $0 trade visits, and cancel/no-show fees. Gift cards and prepayments add client credit. P&amp;L shows tips separately and inside revenue. Tithing is 10% of net, informational, and not deducted. Owner draws and bank transfers are listed separately.
+Checkout records price, discount, tip, payment method, split payments, credit, $0 trade visits, and cancel/no-show fees. Gift cards and prepayments add client credit. P&L shows tips separately and inside revenue. Tithing is 10% of net, informational, and not deducted. Owner draws and bank transfers are listed separately.

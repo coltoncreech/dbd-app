@@ -16,6 +16,9 @@ type Appt = {
   status: string;
   confirmation_status: string;
   checked_out: boolean;
+  square_sync_status: string;
+  square_sync_error: string;
+  square_booking_id: string | null;
   services: Array<{ name: string; price_cents: number }>;
 };
 
@@ -30,6 +33,7 @@ export default function AppointmentPage() {
   const [time, setTime] = useState("");
   const [clientId, setClientId] = useState("");
   const [error, setError] = useState("");
+  const [squareWarning, setSquareWarning] = useState("");
 
   async function load() {
     const [data, people, me] = await Promise.all([
@@ -55,13 +59,19 @@ export default function AppointmentPage() {
   }
 
   useEffect(() => {
+    const warning = new URLSearchParams(window.location.search).get("square");
+    if (warning) setSquareWarning(warning);
     load().catch((err: Error) => setError(err.message));
   }, [params.id]);
 
   async function patch(body: Record<string, unknown>) {
     setError("");
     try {
-      await api(`/api/appointments/${params.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      const result = await api<{ square?: { warning?: string } }>(`/api/appointments/${params.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+      setSquareWarning(result.square?.warning ?? "");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update");
@@ -76,6 +86,10 @@ export default function AppointmentPage() {
         {appt.client_name || "Unlinked event"}
       </h1>
       {error ? <div className="banner banner-dry">{error}</div> : null}
+      {squareWarning || appt.square_sync_error ? (
+        <div className="banner banner-dry">{squareWarning || appt.square_sync_error}</div>
+      ) : null}
+      {appt.square_booking_id ? <div className="banner banner-sample">In Square. Square sends the client texts.</div> : null}
       <div className="card stack">
         <div>
           {new Date(appt.start_at).toLocaleString("en-US", {

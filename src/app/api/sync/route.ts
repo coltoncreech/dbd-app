@@ -2,6 +2,7 @@ import { requireApiUser } from "@/lib/auth";
 import { calendarStatus, syncCalendar } from "@/lib/calendar";
 import { json } from "@/lib/http";
 import { sendDueReminders } from "@/lib/sms";
+import { syncSquareBookings } from "@/lib/square";
 
 export const dynamic = "force-dynamic";
 
@@ -10,5 +11,6 @@ export async function POST(request: Request) {
   if (user instanceof Response) return user;
   const reminders = await sendDueReminders();
   const calendar = await syncCalendar();
-  return json({ reminders, calendar, status: await calendarStatus() });
+  const square = await syncSquareBookings();
+  return json({ reminders, calendar, square, status: await calendarStatus() });
 }

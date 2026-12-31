@@ -11,6 +11,7 @@ export type AppSettings = {
   templateReschedule: string;
   templateCancel: string;
   templateReminder: string;
+  twilioBackupEnabled: boolean;
 };
 
 const DEFAULTS: AppSettings = {
@@ -27,6 +28,7 @@ const DEFAULTS: AppSettings = {
     "Hi {first_name}, your Done by Darcee appointment on {date} at {time} was cancelled. Text us if you want to rebook.",
   templateReminder:
     "Hi {first_name}, reminder from Done by Darcee: {services} on {date} at {time}. Reply C to confirm. Reply STOP to opt out.",
+  twilioBackupEnabled: false,
 };
 
 export async function getSettings(): Promise<AppSettings> {
@@ -42,6 +44,7 @@ export async function getSettings(): Promise<AppSettings> {
     templateReschedule: map.get("template_reschedule") || DEFAULTS.templateReschedule,
     templateCancel: map.get("template_cancel") || DEFAULTS.templateCancel,
     templateReminder: map.get("template_reminder") || DEFAULTS.templateReminder,
+    twilioBackupEnabled: map.get("twilio_backup_enabled") === "true",
   };
 }
 
@@ -56,6 +59,9 @@ export async function saveSettings(patch: Partial<AppSettings>): Promise<AppSett
   if (patch.templateReschedule) entries.push(["template_reschedule", patch.templateReschedule]);
   if (patch.templateCancel) entries.push(["template_cancel", patch.templateCancel]);
   if (patch.templateReminder) entries.push(["template_reminder", patch.templateReminder]);
+  if (patch.twilioBackupEnabled != null) {
+    entries.push(["twilio_backup_enabled", patch.twilioBackupEnabled ? "true" : "false"]);
+  }
   for (const [key, value] of entries) {
     await sql(
       `insert into settings (key, value) values ($1, $2)

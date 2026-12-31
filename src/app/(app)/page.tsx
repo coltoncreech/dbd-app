@@ -14,6 +14,8 @@ type Appt = {
   confirmation_status: string;
   checked_out: boolean;
   services: Array<{ name: string }>;
+  square_sync_error: string;
+  square_booking_id: string | null;
 };
 
 export default function TodayPage() {
@@ -94,6 +96,10 @@ export default function TodayPage() {
               {appt.confirmation_status === "confirmed" ? <span className="chip on">Confirmed</span> : null}
               {appt.checked_out ? <span className="chip">Checked out</span> : null}
               {!appt.client_name ? <span className="chip">Needs client</span> : null}
+              {appt.square_booking_id ? <span className="chip">In Square</span> : null}
+              {appt.square_sync_error && !appt.square_booking_id ? (
+                <span className="chip">Not in Square — no texts</span>
+              ) : null}
             </div>
           </Link>
         ))

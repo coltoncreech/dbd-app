@@ -36,9 +36,15 @@ export default function MessagesPage() {
         Messages
       </h1>
       <div className="banner banner-dry">
-        SMS mode: {mode}. {mode === "dry-run" ? "Outbound texts are logged here and not sent." : "Twilio is live."}
+        {mode === "square"
+          ? "Square is the primary texting route. Client texts go out from Square Appointments."
+          : mode === "twilio-backup"
+            ? "Twilio backup is on."
+            : mode === "dry-run"
+              ? "Twilio backup is on, but Twilio is not configured. Backup texts are logged here and not sent."
+              : "Square dry-run: Square is not connected, and Twilio backup is off. No client texts are sent."}
       </div>
-      {mode === "dry-run" ? (
+      {mode === "dry-run" || mode === "square-dry-run" ? (
         <div className="card">
           <label className="field"><span>Simulate client phone</span><input value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
           <label className="field"><span>Reply (C, YES, or STOP)</span><input value={body} onChange={(e) => setBody(e.target.value)} /></label>

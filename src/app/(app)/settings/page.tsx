@@ -12,23 +12,60 @@ type Settings = {
   templateReschedule: string;
   templateCancel: string;
   templateReminder: string;
+  twilioBackupEnabled: boolean;
 };
+
+type SquareStatus = {
+  mode: string;
+  configured: boolean;
+  connected: boolean;
+  environment: string;
+  teamMemberName: string | null;
+  supportSellerLevelWrites: boolean | null;
+  allowUserCancel: boolean | null;
+  lastSyncError: string | null;
+};
+
+type Catalog = { variation_id: string; name: string };
+type ServiceMap = { id: string; name: string; square_variation_id: string | null };
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [meta, setMeta] = useState<{ googleConfigured: boolean; twilioConfigured: boolean; calendar: { mode: string; email: string | null } } | null>(null);
+  const [meta, setMeta] = useState<{
+    googleConfigured: boolean;
+    twilioConfigured: boolean;
+    calendar: { mode: string; email: string | null };
+    square: SquareStatus;
+  } | null>(null);
+  const [catalog, setCatalog] = useState<Catalog[]>([]);
+  const [services, setServices] = useState<ServiceMap[]>([]);
   const [saved, setSaved] = useState("");
+  const [squareNote, setSquareNote] = useState("");
+
+  async function load() {
+    const data = await api<{
+      settings: Settings;
+      googleConfigured: boolean;
+      twilioConfigured: boolean;
+      calendar: { mode: string; email: string | null };
+      square: SquareStatus;
+    }>("/api/settings");
+    setSettings(data.settings);
+    setMeta(data);
+    const mapped = await api<{ catalog: Catalog[]; services: ServiceMap[] }>("/api/square/services");
+    setCatalog(mapped.catalog);
+    setServices(mapped.services);
+  }
 
   useEffect(() => {
-    api<{ settings: Settings; googleConfigured: boolean; twilioConfigured: boolean; calendar: { mode: string; email: string | null } }>(
-      "/api/settings",
-    ).then((data) => {
-      setSettings(data.settings);
-      setMeta(data);
-    });
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("square") === "connected") setSquareNote("Square is connected.");
+    if (params.get("square") === "dry-run") setSquareNote("Square is in dry-run until the application secrets are added.");
+    if (params.get("square") === "error" || params.get("square") === "token") setSquareNote("Square sign-in did not finish.");
+    load().catch(() => undefined);
   }, []);
 
-  if (!settings) return <div className="card muted">Loading…</div>;
+  if (!settings || !meta) return <div className="card muted">Loading…</div>;
 
   async function save() {
     await api("/api/settings", { method: "PATCH", body: JSON.stringify(settings) });
@@ -40,15 +77,116 @@ export default function SettingsPage() {
       <h1 className="display" style={{ margin: 0, fontSize: 28 }}>
         Settings
       </h1>
+      {squareNote ? <div className="banner banner-sample">{squareNote}</div> : null}
       <div className="card stack">
-        <div>Google: {meta?.googleConfigured ? "configured" : "not configured"}</div>
-        <div>Calendar: {meta?.calendar.mode === "live" ? `live · ${meta.calendar.email}` : "dry-run"}</div>
-        <div>Twilio: {meta?.twilioConfigured ? "live" : "dry-run"}</div>
+        <div>Google: {meta.googleConfigured ? "configured" : "not configured"}</div>
+        <div>Calendar: {meta.calendar.mode === "live" ? `live · ${meta.calendar.email}` : "dry-run"}</div>
+        <div>Square texts: {meta.square.mode === "live" ? "live" : "dry-run"}</div>
+        <div>Twilio backup: {settings.twilioBackupEnabled ? (meta.twilioConfigured ? "on" : "on, dry-run") : "off"}</div>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
           On iPhone, open this page in Safari, tap Share, then Add to Home Screen.
         </p>
       </div>
+
+      <div className="card stack">
+        <strong>Square Appointments</strong>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          Square sends the client texts from the number they already have saved. The free plan uses buyer-level booking writes.
+        </p>
+        {meta.square.mode !== "live" ? (
+          <div className="banner banner-dry">
+            Square dry-run: bookings stay in the app and Calendar, and Square does not text, until Square is connected.
+          </div>
+        ) : null}
+        <div>Environment: {meta.square.environment}</div>
+        <div>
+          Seller-level writes:{" "}
+          {meta.square.supportSellerLevelWrites == null
+            ? "unknown until Square is connected"
+            : meta.square.supportSellerLevelWrites
+              ? "supported"
+              : "not supported on this plan"}
+        </div>
+        <div>Bookable staff: {meta.square.teamMemberName || "not loaded"}</div>
+        <div>
+          Clients can cancel in Square:{" "}
+          {meta.square.allowUserCancel == null ? "unknown" : meta.square.allowUserCancel ? "yes" : "no"}
+        </div>
+        {meta.square.lastSyncError ? <div className="banner banner-dry">{meta.square.lastSyncError}</div> : null}
+        {meta.square.configured ? (
+          <a className="btn" href="/api/square/connect">
+            Connect Square
+          </a>
+        ) : (
+          <>
+            <button className="btn" disabled>
+              Connect Square
+            </button>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+              Add the Square application secrets, then use Connect Square. The free plan request leaves out seller-level write access.
+            </p>
+          </>
+        )}
+        <button
+          className="btn btn-secondary"
+          onClick={async () => {
+            const result = await api<{
+              square: { imported: number; updated: number; error?: string; mode: string };
+            }>("/api/sync", { method: "POST" });
+            setSquareNote(
+              result.square.mode === "dry-run"
+                ? "Square dry-run: nothing was imported."
+                : result.square.error ||
+                    `Square sync: ${result.square.imported} imported, ${result.square.updated} updated.`,
+            );
+            await load();
+          }}
+        >
+          Import Square bookings
+        </button>
+      </div>
+
+      <div className="card stack">
+        <strong>Map services to Square</strong>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          Square needs a catalog service on each booking. Matching names are mapped automatically after import.
+        </p>
+        {services.map((service) => (
+          <label key={service.id} className="field">
+            <span>{service.name}</span>
+            <select
+              value={service.square_variation_id ?? ""}
+              onChange={async (e) => {
+                await api("/api/square/services", {
+                  method: "PATCH",
+                  body: JSON.stringify({ serviceId: service.id, variationId: e.target.value || null }),
+                });
+                await load();
+              }}
+            >
+              <option value="">Not mapped</option>
+              {catalog.map((item) => (
+                <option key={item.variation_id} value={item.variation_id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+
       <div className="card">
+        <label className="row" style={{ minHeight: 48 }}>
+          <input
+            type="checkbox"
+            checked={settings.twilioBackupEnabled}
+            onChange={(e) => setSettings({ ...settings, twilioBackupEnabled: e.target.checked })}
+          />
+          Use Twilio as a backup when Square cannot text
+        </label>
+        <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+          Off by default. Square stays the primary texting route.
+        </p>
         <label className="field">
           <span>Timezone</span>
           <input value={settings.timezone} onChange={(e) => setSettings({ ...settings, timezone: e.target.value })} />

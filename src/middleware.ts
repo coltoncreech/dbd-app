@@ -8,6 +8,7 @@ const PUBLIC = [
   "/api/auth/demo",
   "/api/auth/status",
   "/api/twilio/inbound",
+  "/api/square/callback",
   "/api/cron/reminders",
   "/manifest.webmanifest",
   "/sw.js",

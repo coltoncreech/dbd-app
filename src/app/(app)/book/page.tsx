@@ -16,6 +16,8 @@ export default function BookPage() {
   const [duration, setDuration] = useState(60);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
+  const [savedId, setSavedId] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -42,11 +44,18 @@ export default function BookPage() {
   async function save() {
     setBusy(true);
     setError("");
+    setWarning("");
     try {
-      const result = await api<{ id: string }>("/api/appointments", {
+      const result = await api<{ id: string; square?: { warning?: string; status?: string } }>("/api/appointments", {
         method: "POST",
         body: JSON.stringify({ clientId, serviceIds: selected, date, time, durationMinutes: duration, notes }),
       });
+      if (result.square?.warning) {
+        setWarning(result.square.warning);
+        setSavedId(result.id);
+        setBusy(false);
+        return;
+      }
       window.location.href = `/appointments/${result.id}`;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not book");
@@ -60,6 +69,17 @@ export default function BookPage() {
         Book
       </h1>
       {error ? <div className="banner banner-dry">{error}</div> : null}
+      {warning ? (
+        <div className="banner banner-dry">
+          {warning}. The appointment is saved in the app and Calendar.
+          {savedId ? (
+            <>
+              {" "}
+              <a href={`/appointments/${savedId}`}>Open appointment</a>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <div className="card">
         <label className="field">
           <span>Client</span>
@@ -108,8 +128,8 @@ export default function BookPage() {
           <span>Notes</span>
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
-        <button className="btn" style={{ width: "100%" }} disabled={!clientId || busy} onClick={save}>
-          {busy ? "Booking…" : "Save appointment"}
+        <button className="btn" style={{ width: "100%" }} disabled={!clientId || busy || Boolean(savedId)} onClick={save}>
+          {busy ? "Booking…" : savedId ? "Saved" : "Save appointment"}
         </button>
       </div>
     </div>

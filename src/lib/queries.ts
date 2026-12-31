@@ -14,6 +14,10 @@ export type AppointmentView = {
   source: string;
   imported_history: boolean;
   google_event_id: string | null;
+  square_booking_id: string | null;
+  square_created_by_app: boolean;
+  square_sync_status: string;
+  square_sync_error: string;
   services: Array<{ id: string; service_id: string | null; name: string; price_cents: number; duration_minutes: number }>;
   checked_out: boolean;
 };
@@ -22,7 +26,7 @@ export async function listAppointments(fromIso: string, toIso: string): Promise<
   const rows = await sql<Omit<AppointmentView, "services" | "checked_out"> & { checked_out: boolean }>(
     `select a.id, a.client_id, c.name as client_name, c.phone as client_phone, a.title, a.start_at,
             a.duration_minutes, a.notes, a.status, a.confirmation_status, a.source, a.imported_history,
-            a.google_event_id,
+            a.google_event_id, a.square_booking_id, a.square_created_by_app, a.square_sync_status, a.square_sync_error,
             exists(select 1 from income i where i.appointment_id = a.id) as checked_out
      from appointments a
      left join clients c on c.id = a.client_id
@@ -37,7 +41,7 @@ export async function getAppointment(id: string): Promise<AppointmentView | null
   const rows = await sql<Omit<AppointmentView, "services" | "checked_out"> & { checked_out: boolean }>(
     `select a.id, a.client_id, c.name as client_name, c.phone as client_phone, a.title, a.start_at,
             a.duration_minutes, a.notes, a.status, a.confirmation_status, a.source, a.imported_history,
-            a.google_event_id,
+            a.google_event_id, a.square_booking_id, a.square_created_by_app, a.square_sync_status, a.square_sync_error,
             exists(select 1 from income i where i.appointment_id = a.id) as checked_out
      from appointments a
      left join clients c on c.id = a.client_id

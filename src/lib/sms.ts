@@ -33,6 +33,10 @@ export async function sendAppointmentMessage(
   );
   const appt = appts[0];
   if (!appt) return { status: "missing" };
+  const settingsForRoute = await getSettings();
+  if (!settingsForRoute.twilioBackupEnabled) {
+    return { status: "skipped_square_primary" };
+  }
   if (!appt.client_id) {
     await logSkip(null, appointmentId, kind, "skipped_unlinked", "Unlinked calendar event");
     return { status: "skipped_unlinked" };
@@ -120,6 +124,7 @@ export async function sendAppointmentMessage(
 
 export async function sendDueReminders(): Promise<number> {
   const settings = await getSettings();
+  if (!settings.twilioBackupEnabled) return 0;
   const hours = settings.reminderHours || 24;
   const windowStart = new Date(Date.now() + (hours - 1) * 60 * 60 * 1000);
   const windowEnd = new Date(Date.now() + (hours + 1) * 60 * 60 * 1000);
@@ -127,7 +132,8 @@ export async function sendDueReminders(): Promise<number> {
     `select id from appointments
      where client_id is not null
        and status in ('scheduled', 'confirmed')
-       and start_at >= $1 and start_at <= $2`,
+       and start_at >= $1 and start_at <= $2
+       and (square_booking_id is null or square_sync_status <> 'synced')`,
     [windowStart.toISOString(), windowEnd.toISOString()],
   );
   let sent = 0;

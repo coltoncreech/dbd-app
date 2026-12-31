@@ -2,6 +2,7 @@ import { requireApiUser } from "@/lib/auth";
 import { calendarStatus } from "@/lib/calendar";
 import { json, readJson } from "@/lib/http";
 import { getSettings, googleConfigured, saveSettings, twilioConfigured, type AppSettings } from "@/lib/settings";
+import { squareStatus } from "@/lib/square";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export async function GET(request: Request) {
     googleConfigured: googleConfigured(),
     twilioConfigured: twilioConfigured(),
     calendar: await calendarStatus(),
+    square: await squareStatus(),
     envAllowlist: Boolean(process.env.ALLOWED_EMAILS?.trim()),
   });
 }

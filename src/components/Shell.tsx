@@ -9,6 +9,7 @@ type Me = {
   user: { name: string; email: string; isDemo: boolean };
   smsMode: string;
   calendarMode: string;
+  square?: { mode: string };
   settings: { timezone: string };
 };
 
@@ -49,10 +50,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
             Sample data is loaded so you can try booking, checkout, and P&amp;L before real clients are imported.
           </div>
         ) : null}
-        {me && (me.calendarMode === "dry-run" || me.smsMode === "dry-run") ? (
+        {me && (me.calendarMode === "dry-run" || me.smsMode === "square-dry-run" || me.smsMode === "dry-run") ? (
           <div className="banner banner-dry">
             {me.calendarMode === "dry-run" ? "Calendar dry-run: appointments stay in the app until Google is connected. " : ""}
-            {me.smsMode === "dry-run" ? "SMS dry-run: texts are logged, not sent, until Twilio is connected." : ""}
+            {me.smsMode === "square-dry-run" ? "Square dry-run: client texts stay with Square once it is connected. Twilio backup is off." : ""}
+            {me.smsMode === "dry-run" ? "Twilio backup is on, but Twilio is not configured, so backup texts are logged only." : ""}
           </div>
         ) : null}
         {children}

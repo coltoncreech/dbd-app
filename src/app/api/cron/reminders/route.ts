@@ -1,6 +1,7 @@
 import { json } from "@/lib/http";
 import { sendDueReminders } from "@/lib/sms";
 import { syncCalendar } from "@/lib/calendar";
+import { syncSquareBookings } from "@/lib/square";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,8 @@ export async function POST(request: Request) {
   }
   const reminders = await sendDueReminders();
   const calendar = await syncCalendar();
-  return json({ reminders, calendar });
+  const square = await syncSquareBookings();
+  return json({ reminders, calendar, square });
 }
 
 export async function GET(request: Request) {

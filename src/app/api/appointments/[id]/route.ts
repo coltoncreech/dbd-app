@@ -6,6 +6,7 @@ import { newId } from "@/lib/ids";
 import { getAppointment } from "@/lib/queries";
 import { getSettings } from "@/lib/settings";
 import { sendAppointmentMessage } from "@/lib/sms";
+import { syncAppointmentToSquare } from "@/lib/square";
 import { zonedLocalToUtc } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
@@ -85,9 +86,17 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
   }
   await pushAppointment(id).catch(() => undefined);
+  let square = null;
   let sms = null;
-  if (body.status === "cancelled") sms = await sendAppointmentMessage(id, "cancel");
-  else if (rescheduled) sms = await sendAppointmentMessage(id, "reschedule");
-  else if (body.clientId && !current.client_id) sms = await sendAppointmentMessage(id, "confirmation");
-  return json({ ok: true, sms });
+  if (body.status === "cancelled") {
+    square = await syncAppointmentToSquare(id, "cancel");
+    if (square.status !== "synced") sms = await sendAppointmentMessage(id, "cancel");
+  } else if (rescheduled || body.serviceIds) {
+    square = await syncAppointmentToSquare(id, "update");
+    if (rescheduled && square.status !== "synced") sms = await sendAppointmentMessage(id, "reschedule");
+  } else if (body.clientId && !current.client_id) {
+    square = await syncAppointmentToSquare(id, "create");
+    if (square.status !== "synced") sms = await sendAppointmentMessage(id, "confirmation");
+  }
+  return json({ ok: true, sms, square });
 }

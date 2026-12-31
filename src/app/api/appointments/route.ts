@@ -6,6 +6,7 @@ import { newId } from "@/lib/ids";
 import { listAppointments } from "@/lib/queries";
 import { getSettings } from "@/lib/settings";
 import { sendAppointmentMessage } from "@/lib/sms";
+import { syncAppointmentToSquare } from "@/lib/square";
 import { addDays, todayInTz, zonedLocalToUtc } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
@@ -68,6 +69,8 @@ export async function POST(request: Request) {
     );
   }
   await pushAppointment(id).catch(() => undefined);
-  const sms = await sendAppointmentMessage(id, "confirmation");
-  return json({ id, sms });
+  const square = await syncAppointmentToSquare(id, "create");
+  const sms =
+    square.status === "synced" ? { status: "square" } : await sendAppointmentMessage(id, "confirmation");
+  return json({ id, sms, square });
 }
