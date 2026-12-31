@@ -1,7 +1,5 @@
 import { json } from "@/lib/http";
-import { sendDueReminders } from "@/lib/sms";
-import { syncCalendar } from "@/lib/calendar";
-import { syncSquareBookings } from "@/lib/square";
+import { runStudioSync } from "@/lib/studio-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -11,10 +9,8 @@ export async function POST(request: Request) {
   if (!secret || header !== `Bearer ${secret}`) {
     return json({ error: "Unauthorized" }, 401);
   }
-  const reminders = await sendDueReminders();
-  const calendar = await syncCalendar();
-  const square = await syncSquareBookings();
-  return json({ reminders, calendar, square });
+  const result = await runStudioSync({ force: true, fullSquare: false });
+  return json(result);
 }
 
 export async function GET(request: Request) {

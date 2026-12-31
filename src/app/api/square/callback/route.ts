@@ -1,4 +1,5 @@
 import { getSessionUser } from "@/lib/auth";
+import { appUrl } from "@/lib/public-origin";
 import {
   importSquareCatalog,
   refreshSquareProfile,
@@ -12,7 +13,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const settings = new URL("/settings", request.url);
+  const settings = new URL(appUrl(request, "/settings"));
   const user = await getSessionUser();
   if (!user) {
     settings.pathname = "/login";

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PullRefresh } from "@/components/PullRefresh";
 import { api } from "@/lib/client";
 
 type Appt = {
@@ -46,6 +47,12 @@ export default function TodayPage() {
   }
 
   return (
+    <PullRefresh
+      onRefresh={async () => {
+        await api("/api/sync", { method: "POST", body: JSON.stringify({ force: true }) });
+        await load(date || undefined);
+      }}
+    >
     <div className="stack">
       <div className="spread">
         <button className="btn btn-ghost" onClick={() => shift(-1)}>
@@ -108,5 +115,6 @@ export default function TodayPage() {
         Book appointment
       </Link>
     </div>
+    </PullRefresh>
   );
 }

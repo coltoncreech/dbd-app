@@ -1,4 +1,4 @@
-import { googleRedirectUri } from "@/lib/google";
+import { GOOGLE_SCOPES, googleRedirectUri } from "@/lib/google";
 import { newToken } from "@/lib/ids";
 import { googleConfigured } from "@/lib/settings";
 
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   url.searchParams.set("client_id", process.env.GOOGLE_CLIENT_ID!.trim());
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", "openid email profile https://www.googleapis.com/auth/calendar");
+  url.searchParams.set("scope", GOOGLE_SCOPES.join(" "));
   url.searchParams.set("access_type", "offline");
   url.searchParams.set("prompt", "consent");
   url.searchParams.set("state", state);

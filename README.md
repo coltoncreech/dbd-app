@@ -29,23 +29,24 @@ Until Google is configured, the published app offers labeled demo access so the 
 | --- | --- |
 | `GOOGLE_CLIENT_ID` | Google OAuth client |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client |
-| `GOOGLE_REDIRECT_URI` | Exact callback, `https://<app-host>/api/auth/callback` |
+| `GOOGLE_REDIRECT_URI` | Exact callback, `https://done-by-darcee.apps.grok.bot/api/auth/callback` |
 | `ALLOWED_EMAILS` | Darcee and Colton Google addresses |
 | `SQUARE_APPLICATION_ID` | Square application ID |
 | `SQUARE_APPLICATION_SECRET` | Square application secret |
 | `SQUARE_ENVIRONMENT` | `production` or `sandbox` |
-| `SQUARE_REDIRECT_URI` | Optional exact callback. Defaults to `https://<app-host>/api/square/callback` |
+| `SQUARE_REDIRECT_URI` | Optional exact callback. Defaults to `https://done-by-darcee.apps.grok.bot/api/square/callback` |
 | `TWILIO_ACCOUNT_SID` | Optional Twilio backup |
 | `TWILIO_AUTH_TOKEN` | Optional Twilio backup |
 | `TWILIO_FROM_NUMBER` | Optional Twilio backup, E.164 |
-| `TWILIO_WEBHOOK_URL` | Public inbound URL, `https://<app-host>/api/twilio/inbound` |
-| `CRON_SECRET` | Optional bearer token for `/api/cron/reminders` |
+| `TWILIO_WEBHOOK_URL` | Optional. Twilio inbound replies need the app to be public. |
+
+Enter these values in Grok Build under Apps → App Secrets, then add each secret to the Done by Darcee app. The app also polls Square and Google Calendar on its own, so an external cron is not required.
 
 Paste Square credentials into the published app's secrets, not into the Square Developer Console beyond copying them. After the secrets are saved, open **Settings** and tap **Connect Square**.
 
 If Square secrets are missing, Square runs in dry-run mode. Bookings stay in the app and Calendar, and Square does not text.
 
-If Twilio backup is off, the app does not send Twilio texts. Turn the backup on in Settings only when Square cannot text. If Twilio secrets are missing while the backup is on, backup texts are logged and not sent.
+If Twilio backup is off, the app does not send Twilio texts. Leave it off while the app is private: Twilio reply texts cannot reach a private app. If Twilio secrets are missing while the backup is on, backup texts are logged and not sent.
 
 If Google Calendar is not connected, appointments stay in the app and Calendar sync is labeled dry-run.
 
@@ -58,8 +59,8 @@ Darcee creates this with her own Square login. Use the Production credentials fo
 3. Open that application. At the top of the page, switch to **Production**.
 4. In the left pane, open **OAuth**.
 5. Under Redirect URL, choose Update and enter exactly:
-   `https://<app-host>/api/square/callback`
-   Use the published app host. Square requires HTTPS. Choose Confirm.
+   `https://done-by-darcee.apps.grok.bot/api/square/callback`
+   Square requires HTTPS. Choose Confirm.
 6. Copy the **Application ID**.
 7. Next to **Application Secret**, choose Show and copy the secret.
 8. Paste those two values into the app secrets as `SQUARE_APPLICATION_ID` and `SQUARE_APPLICATION_SECRET`. Set `SQUARE_ENVIRONMENT` to `production`.
@@ -108,8 +109,11 @@ Square bookings can also be imported live from Settings after Square is connecte
 
 ## Calendar
 
-- App bookings, reschedules, and cancels push to the Done by Darcee calendar when Google is connected.
-- Calendar moves and deletes sync back. Events created in Calendar appear as unlinked until a client is attached.
+- On the first Google connect, the app creates a separate secondary calendar named **Done by Darcee** if this app has not already created one. Settings can switch among calendars this app created.
+- That calendar is rose-colored and can be turned on or off in Google Calendar. Personal events stay on the other calendars.
+- The app asks only for `https://www.googleapis.com/auth/calendar.app.created`, plus sign-in identity. It reads and writes events only on the stored studio calendar ID. It never uses the personal calendar.
+- App bookings, reschedules, and cancels push to that calendar when Google is connected.
+- The app polls that calendar when the studio opens, on pull-to-refresh, and on a timer while the app is running. Calendar moves and deletes sync back. Events created on the studio calendar appear as unlinked until a client is attached.
 - Unlinked events are never texted.
 
 ## Books

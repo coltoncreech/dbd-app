@@ -77,6 +77,14 @@ async function ready(): Promise<void> {
       throw error;
     });
   await cache.dbSeeded;
+  const building =
+    process.env.npm_lifecycle_event === "build" ||
+    process.env.NEXT_PHASE === "phase-production-build";
+  if (!building) {
+    void import("./studio-sync")
+      .then((mod) => mod.startStudioPoller())
+      .catch(() => undefined);
+  }
 }
 
 async function boot(): Promise<void> {

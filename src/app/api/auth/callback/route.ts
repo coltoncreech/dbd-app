@@ -1,7 +1,9 @@
 import { createSession, emailAllowed, sessionCookie } from "@/lib/auth";
-import { storeGoogleTokens } from "@/lib/calendar";
+import { ensureStudioCalendar, storeGoogleTokens } from "@/lib/calendar";
+import { sql } from "@/lib/db";
 import { googleConfigured } from "@/lib/settings";
 import { googleRedirectUri } from "@/lib/google";
+import { appUrl } from "@/lib/public-origin";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +13,7 @@ export async function GET(request: Request) {
   const state = url.searchParams.get("state");
   const cookie = request.headers.get("cookie") ?? "";
   const expected = cookie.match(/(?:^|; )dbd_oauth_state=([^;]+)/)?.[1];
-  const login = new URL("/login", request.url);
+  const login = new URL(appUrl(request, "/login"));
 
   if (!googleConfigured() || !code || !state || !expected || state !== expected) {
     login.searchParams.set("error", "oauth");
@@ -55,8 +57,12 @@ export async function GET(request: Request) {
     refreshToken: tokens.refresh_token,
     expiresIn: tokens.expires_in,
   });
+  await ensureStudioCalendar().catch(async (error: unknown) => {
+    const message = error instanceof Error ? error.message : "Could not create the Done by Darcee calendar";
+    await sql("update google_accounts set last_sync_error = $1 where email = $2", [message, email]);
+  });
   const session = await createSession(email, profile.name || email, false);
-  const home = new URL("/", request.url);
+  const home = new URL(appUrl(request, "/"));
   return new Response(null, {
     status: 302,
     headers: {

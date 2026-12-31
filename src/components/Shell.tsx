@@ -29,6 +29,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
     api<Me>("/api/auth/me").then(setMe).catch(() => undefined);
   }, [pathname]);
 
+  useEffect(() => {
+    api("/api/sync", { method: "POST", body: JSON.stringify({ force: false }) }).catch(() => undefined);
+  }, []);
+
   return (
     <>
       <div className="app-shell">

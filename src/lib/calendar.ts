@@ -3,26 +3,35 @@ import { decryptSecret, encryptSecret } from "./crypto";
 import { newId } from "./ids";
 import { googleConfigured, getSettings } from "./settings";
 
-const CALENDAR_NAME = "Done by Darcee";
+export const CALENDAR_NAME = "Done by Darcee";
+const CALENDAR_COLOR = "#c45c6a";
+const CALENDAR_FOREGROUND = "#ffffff";
 
 export type CalendarStatus = {
   mode: "live" | "dry-run";
   connected: boolean;
   calendarId: string | null;
+  calendarName: string | null;
   lastSyncAt: string | null;
   lastSyncError: string | null;
   email: string | null;
+};
+
+export type AppCalendar = {
+  id: string;
+  name: string;
 };
 
 export async function calendarStatus(): Promise<CalendarStatus> {
   const rows = await sql<{
     email: string;
     calendar_id: string | null;
+    calendar_name: string | null;
     last_sync_at: string | null;
     last_sync_error: string | null;
     refresh_token_enc: string | null;
   }>(
-    "select email, calendar_id, last_sync_at, last_sync_error, refresh_token_enc from google_accounts order by email limit 1",
+    "select email, calendar_id, calendar_name, last_sync_at, last_sync_error, refresh_token_enc from google_accounts order by email limit 1",
   );
   const row = rows[0];
   const connected = Boolean(row?.refresh_token_enc && googleConfigured());
@@ -30,6 +39,7 @@ export async function calendarStatus(): Promise<CalendarStatus> {
     mode: connected ? "live" : "dry-run",
     connected,
     calendarId: row?.calendar_id ?? null,
+    calendarName: row?.calendar_name ?? null,
     lastSyncAt: row?.last_sync_at ?? null,
     lastSyncError: row?.last_sync_error ?? null,
     email: row?.email ?? null,
@@ -64,6 +74,8 @@ export async function pushAppointment(appointmentId: string): Promise<void> {
   const token = await accessToken();
   if (!token) return;
   const calendarId = await ensureCalendar(token, status.email!);
+  assertStudioCalendar(calendarId, status.email!);
+  if (!calendarId) return;
   const settings = await getSettings();
   const start = new Date(appt.start_at);
   const end = new Date(start.getTime() + appt.duration_minutes * 60000);
@@ -127,6 +139,7 @@ export async function syncCalendar(): Promise<{ mode: string; pulled: number; er
     const token = await accessToken();
     if (!token) return { mode: "dry-run", pulled: 0 };
     const calendarId = await ensureCalendar(token, status.email);
+    assertStudioCalendar(calendarId, status.email);
     const params = new URLSearchParams({
       singleEvents: "true",
       showDeleted: "true",
@@ -162,14 +175,31 @@ export async function syncCalendar(): Promise<{ mode: string; pulled: number; er
     if (!response.ok) throw new Error(json.error?.message || "Calendar sync failed");
 
     let pulled = 0;
-    for (const event of json.items ?? []) {
-      pulled += await applyRemoteEvent(event, calendarId);
+    let pageToken: string | undefined;
+    let nextSyncToken = json.nextSyncToken;
+    let items = json.items ?? [];
+    pageToken = (json as { nextPageToken?: string }).nextPageToken;
+    while (true) {
+      for (const event of items) {
+        pulled += await applyRemoteEvent(event, calendarId);
+      }
+      if (!pageToken) break;
+      params.set("pageToken", pageToken);
+      const next = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params}`,
+        { headers: { authorization: `Bearer ${token}` } },
+      );
+      const page = (await next.json()) as typeof json & { nextPageToken?: string };
+      if (!next.ok) throw new Error(page.error?.message || "Calendar sync failed");
+      items = page.items ?? [];
+      pageToken = page.nextPageToken;
+      nextSyncToken = page.nextSyncToken ?? nextSyncToken;
     }
     await sql(
       `update google_accounts
        set sync_token = $1, last_sync_at = now(), last_sync_error = null, calendar_id = $2
        where email = $3`,
-      [json.nextSyncToken ?? account[0]?.sync_token ?? null, calendarId, status.email],
+      [nextSyncToken ?? account[0]?.sync_token ?? null, calendarId, status.email],
     );
     return { mode: "live", pulled };
   } catch (error) {
@@ -241,31 +271,157 @@ async function applyRemoteEvent(
   return 1;
 }
 
+export async function ensureStudioCalendar(): Promise<string> {
+  const status = await calendarStatus();
+  if (status.mode !== "live" || !status.email) {
+    throw new Error("Google Calendar is not connected.");
+  }
+  const token = await accessToken();
+  if (!token) throw new Error("Google Calendar is not connected.");
+  return ensureCalendar(token, status.email);
+}
+
+export async function listAppCalendars(): Promise<AppCalendar[]> {
+  const status = await calendarStatus();
+  if (!status.email) return [];
+  const ids = await storedAppCalendarIds(status.email);
+  if (status.calendarId && !ids.includes(status.calendarId)) ids.unshift(status.calendarId);
+  const token = await accessToken();
+  if (!token) return [];
+  const calendars: AppCalendar[] = [];
+  for (const id of ids) {
+    if (isPersonalCalendar(id, status.email)) continue;
+    const meta = await readAppCalendar(token, id);
+    if (meta) calendars.push(meta);
+  }
+  return calendars;
+}
+
+export async function selectStudioCalendar(calendarId: string): Promise<AppCalendar> {
+  const status = await calendarStatus();
+  if (!status.email) throw new Error("Google Calendar is not connected.");
+  assertStudioCalendar(calendarId, status.email);
+  const token = await accessToken();
+  if (!token) throw new Error("Google Calendar is not connected.");
+  const meta = await readAppCalendar(token, calendarId);
+  if (!meta) throw new Error("That calendar is not one this app created.");
+  await rememberCalendar(status.email, meta);
+  await paintCalendar(token, meta.id);
+  await sql("update google_accounts set sync_token = null where email = $1", [status.email]);
+  return meta;
+}
+
 async function ensureCalendar(token: string, email: string): Promise<string> {
   const existing = await sql<{ calendar_id: string | null }>(
     "select calendar_id from google_accounts where email = $1",
     [email],
   );
-  if (existing[0]?.calendar_id) return existing[0].calendar_id;
-
-  const list = await fetch("https://www.googleapis.com/calendar/v3/users/me/calendarList", {
-    headers: { authorization: `Bearer ${token}` },
-  });
-  const listed = (await list.json()) as { items?: Array<{ id: string; summary?: string }> };
-  const found = listed.items?.find((item) => item.summary === CALENDAR_NAME);
-  if (found) {
-    await sql("update google_accounts set calendar_id = $1 where email = $2", [found.id, email]);
-    return found.id;
+  const stored = existing[0]?.calendar_id?.trim() ?? "";
+  if (stored && !isPersonalCalendar(stored, email)) {
+    const meta = await readAppCalendar(token, stored);
+    if (meta) {
+      await rememberCalendar(email, meta);
+      await paintCalendar(token, meta.id);
+      return meta.id;
+    }
   }
+
+  const known = await storedAppCalendarIds(email);
+  for (const id of known) {
+    if (isPersonalCalendar(id, email)) continue;
+    const meta = await readAppCalendar(token, id);
+    if (meta?.name === CALENDAR_NAME) {
+      await rememberCalendar(email, meta);
+      await paintCalendar(token, meta.id);
+      return meta.id;
+    }
+  }
+
+  const settings = await getSettings();
   const created = await fetch("https://www.googleapis.com/calendar/v3/calendars", {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ summary: CALENDAR_NAME }),
+    body: JSON.stringify({
+      summary: CALENDAR_NAME,
+      description: "Nail appointments for Done by Darcee. Turn this calendar on or off in Google Calendar. Personal events stay on the other calendars.",
+      timeZone: settings.timezone,
+    }),
   });
-  const json = (await created.json()) as { id?: string };
-  if (!json.id) throw new Error("Could not create the Done by Darcee calendar");
-  await sql("update google_accounts set calendar_id = $1 where email = $2", [json.id, email]);
-  return json.id;
+  const json = (await created.json()) as { id?: string; summary?: string; error?: { message?: string } };
+  if (!created.ok || !json.id) {
+    throw new Error(json.error?.message || "Could not create the Done by Darcee calendar");
+  }
+  assertStudioCalendar(json.id, email);
+  const meta = { id: json.id, name: json.summary || CALENDAR_NAME };
+  await rememberCalendar(email, meta);
+  await paintCalendar(token, meta.id);
+  return meta.id;
+}
+
+function isPersonalCalendar(calendarId: string, email: string): boolean {
+  const id = calendarId.trim().toLowerCase();
+  return !id || id === "primary" || id === email.trim().toLowerCase();
+}
+
+function assertStudioCalendar(calendarId: string, email: string): void {
+  if (isPersonalCalendar(calendarId, email)) {
+    throw new Error("The studio calendar must stay separate from the personal calendar.");
+  }
+}
+
+async function readAppCalendar(token: string, calendarId: string): Promise<AppCalendar | null> {
+  const response = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}`,
+    { headers: { authorization: `Bearer ${token}` } },
+  );
+  if (!response.ok) return null;
+  const json = (await response.json()) as { id?: string; summary?: string };
+  if (!json.id) return null;
+  return { id: json.id, name: json.summary || CALENDAR_NAME };
+}
+
+async function rememberCalendar(email: string, calendar: AppCalendar): Promise<void> {
+  assertStudioCalendar(calendar.id, email);
+  await sql(
+    "update google_accounts set calendar_id = $1, calendar_name = $2 where email = $3",
+    [calendar.id, calendar.name, email],
+  );
+  const ids = await storedAppCalendarIds(email);
+  if (!ids.includes(calendar.id)) ids.push(calendar.id);
+  await sql(
+    `insert into settings (key, value) values ($1, $2)
+     on conflict (key) do update set value = excluded.value`,
+    [`app_calendars:${email}`, JSON.stringify(ids)],
+  );
+}
+
+async function storedAppCalendarIds(email: string): Promise<string[]> {
+  const rows = await sql<{ value: string }>("select value from settings where key = $1", [
+    `app_calendars:${email}`,
+  ]);
+  if (!rows[0]?.value) return [];
+  try {
+    const parsed = JSON.parse(rows[0].value) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+async function paintCalendar(token: string, calendarId: string): Promise<void> {
+  await fetch(
+    `https://www.googleapis.com/calendar/v3/users/me/calendarList/${encodeURIComponent(calendarId)}?colorRgbFormat=true`,
+    {
+      method: "PATCH",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        selected: true,
+        hidden: false,
+        backgroundColor: CALENDAR_COLOR,
+        foregroundColor: CALENDAR_FOREGROUND,
+      }),
+    },
+  ).catch(() => undefined);
 }
 
 async function accessToken(): Promise<string | null> {

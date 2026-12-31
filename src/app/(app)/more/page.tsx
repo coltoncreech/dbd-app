@@ -29,7 +29,7 @@ export default function MorePage() {
           window.location.reload();
         }}
       >
-        Sync calendar, Square, and reminders
+        Sync calendar and Square
       </button>
       <button
         className="btn btn-secondary"

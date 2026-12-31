@@ -2,6 +2,7 @@ import { sql } from "./db";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { newId } from "./ids";
 import { firstName, normalizePhone } from "./phone";
+import { appUrl } from "./public-origin";
 
 export const SQUARE_SCOPES = [
   "APPOINTMENTS_READ",
@@ -56,12 +57,7 @@ export function squareBaseUrl(): string {
 export function squareRedirectUri(request: Request): string {
   const configured = process.env.SQUARE_REDIRECT_URI?.trim();
   if (configured) return configured;
-  const url = new URL(request.url);
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  if (forwardedHost) url.host = forwardedHost;
-  if (forwardedProto) url.protocol = `${forwardedProto}:`;
-  return new URL("/api/square/callback", url).toString();
+  return appUrl(request, "/api/square/callback");
 }
 
 export async function squareStatus() {
@@ -268,7 +264,9 @@ export async function syncAppointmentToSquare(
   }
 }
 
-export async function syncSquareBookings(): Promise<{ mode: string; imported: number; updated: number; error?: string }> {
+export async function syncSquareBookings(opts?: {
+  full?: boolean;
+}): Promise<{ mode: string; imported: number; updated: number; error?: string }> {
   const status = await squareStatus();
   if (status.mode !== "live") return { mode: "dry-run", imported: 0, updated: 0 };
   try {
@@ -278,9 +276,14 @@ export async function syncSquareBookings(): Promise<{ mode: string; imported: nu
     let imported = 0;
     let updated = 0;
     const start = new Date();
-    start.setMonth(start.getMonth() - 12);
     const end = new Date();
-    end.setMonth(end.getMonth() + 6);
+    if (opts?.full === false) {
+      start.setDate(start.getDate() - 14);
+      end.setDate(end.getDate() + 90);
+    } else {
+      start.setMonth(start.getMonth() - 12);
+      end.setMonth(end.getMonth() + 6);
+    }
     for (let cursor = new Date(start); cursor < end; ) {
       const windowEnd = new Date(cursor);
       windowEnd.setDate(windowEnd.getDate() + 30);

@@ -34,20 +34,21 @@ export default function SettingsPage() {
   const [meta, setMeta] = useState<{
     googleConfigured: boolean;
     twilioConfigured: boolean;
-    calendar: { mode: string; email: string | null };
+    calendar: { mode: string; email: string | null; calendarName: string | null; calendarId: string | null; lastSyncError: string | null };
     square: SquareStatus;
   } | null>(null);
   const [catalog, setCatalog] = useState<Catalog[]>([]);
   const [services, setServices] = useState<ServiceMap[]>([]);
   const [saved, setSaved] = useState("");
   const [squareNote, setSquareNote] = useState("");
+  const [calendars, setCalendars] = useState<Array<{ id: string; name: string }>>([]);
 
   async function load() {
     const data = await api<{
       settings: Settings;
       googleConfigured: boolean;
       twilioConfigured: boolean;
-      calendar: { mode: string; email: string | null };
+      calendar: { mode: string; email: string | null; calendarName: string | null; calendarId: string | null; lastSyncError: string | null };
       square: SquareStatus;
     }>("/api/settings");
     setSettings(data.settings);
@@ -55,6 +56,8 @@ export default function SettingsPage() {
     const mapped = await api<{ catalog: Catalog[]; services: ServiceMap[] }>("/api/square/services");
     setCatalog(mapped.catalog);
     setServices(mapped.services);
+    const studio = await api<{ calendars: Array<{ id: string; name: string }> }>("/api/calendar").catch(() => ({ calendars: [] }));
+    setCalendars(studio.calendars);
   }
 
   useEffect(() => {
@@ -80,12 +83,61 @@ export default function SettingsPage() {
       {squareNote ? <div className="banner banner-sample">{squareNote}</div> : null}
       <div className="card stack">
         <div>Google: {meta.googleConfigured ? "configured" : "not configured"}</div>
-        <div>Calendar: {meta.calendar.mode === "live" ? `live · ${meta.calendar.email}` : "dry-run"}</div>
+        <div>Calendar: {meta.calendar.mode === "live" ? `live · ${meta.calendar.calendarName || "Done by Darcee"}` : "dry-run"}</div>
         <div>Square texts: {meta.square.mode === "live" ? "live" : "dry-run"}</div>
         <div>Twilio backup: {settings.twilioBackupEnabled ? (meta.twilioConfigured ? "on" : "on, dry-run") : "off"}</div>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
           On iPhone, open this page in Safari, tap Share, then Add to Home Screen.
         </p>
+      </div>
+
+      <div className="card stack">
+        <strong>Studio calendar</strong>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          Nail appointments stay on a separate Google calendar named Done by Darcee, in rose, so it can be turned on or off without mixing with personal events. The app never reads or writes the personal calendar.
+        </p>
+        {meta.googleConfigured ? (
+          <a className="btn" href="/api/auth/google">
+            Connect Google Calendar
+          </a>
+        ) : (
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+            Add the Google secrets, then connect Calendar here.
+          </p>
+        )}
+        {meta.calendar.lastSyncError ? <div className="banner banner-dry">{meta.calendar.lastSyncError}</div> : null}
+        {meta.calendar.mode === "live" ? (
+          <>
+            <div>Using: {meta.calendar.calendarName || "Done by Darcee"}</div>
+            {calendars.length > 1 ? (
+              <label className="field">
+                <span>Calendar created by this app</span>
+                <select
+                  value={meta.calendar.calendarId ?? ""}
+                  onChange={async (e) => {
+                    await api("/api/calendar", { method: "POST", body: JSON.stringify({ calendarId: e.target.value }) });
+                    await load();
+                  }}
+                >
+                  {calendars.map((calendar) => (
+                    <option key={calendar.id} value={calendar.id}>
+                      {calendar.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <button
+              className="btn btn-secondary"
+              onClick={async () => {
+                await api("/api/calendar", { method: "POST", body: JSON.stringify({ create: true }) });
+                await load();
+              }}
+            >
+              Use the Done by Darcee calendar
+            </button>
+          </>
+        ) : null}
       </div>
 
       <div className="card stack">
@@ -132,7 +184,7 @@ export default function SettingsPage() {
           onClick={async () => {
             const result = await api<{
               square: { imported: number; updated: number; error?: string; mode: string };
-            }>("/api/sync", { method: "POST" });
+            }>("/api/sync", { method: "POST", body: JSON.stringify({ force: true, fullSquare: true }) });
             setSquareNote(
               result.square.mode === "dry-run"
                 ? "Square dry-run: nothing was imported."
@@ -185,7 +237,7 @@ export default function SettingsPage() {
           Use Twilio as a backup when Square cannot text
         </label>
         <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
-          Off by default. Square stays the primary texting route.
+          Off by default. Square stays the primary texting route. Twilio reply texts need the app to be public, so leave this off while the app is private.
         </p>
         <label className="field">
           <span>Timezone</span>
