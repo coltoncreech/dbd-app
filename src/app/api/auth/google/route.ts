@@ -1,4 +1,4 @@
-import { GOOGLE_SCOPES, googleRedirectUri, newPkceVerifier, oauthCookie, pkceChallenge } from "@/lib/google";
+import { GOOGLE_SCOPES, googleClientId, googleRedirectUri, newPkceVerifier, oauthCookie, pkceChallenge } from "@/lib/google";
 import { newToken } from "@/lib/ids";
 import { googleConfigured } from "@/lib/settings";
 
@@ -12,13 +12,13 @@ export async function GET(request: Request) {
   const verifier = newPkceVerifier();
   const redirectUri = googleRedirectUri(request);
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-  url.searchParams.set("client_id", process.env.GOOGLE_CLIENT_ID!.trim());
+  url.searchParams.set("client_id", googleClientId());
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", GOOGLE_SCOPES.join(" "));
   url.searchParams.set("access_type", "offline");
   url.searchParams.set("include_granted_scopes", "true");
-  url.searchParams.set("prompt", "consent");
+  url.searchParams.set("prompt", "select_account consent");
   url.searchParams.set("state", state);
   url.searchParams.set("code_challenge", pkceChallenge(verifier));
   url.searchParams.set("code_challenge_method", "S256");

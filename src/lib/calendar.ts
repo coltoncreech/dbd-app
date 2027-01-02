@@ -1,6 +1,6 @@
 import { sql } from "./db";
 import { decryptSecret, encryptSecret } from "./crypto";
-import { hasPersonalReadScopes } from "./google";
+import { googleClientId, googleClientSecret, hasPersonalReadScopes } from "./google";
 import { newId } from "./ids";
 import { googleConfigured, getSettings } from "./settings";
 
@@ -454,8 +454,8 @@ async function accessToken(): Promise<string | null> {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      client_id: process.env.GOOGLE_CLIENT_ID!.trim(),
-      client_secret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
+      client_id: googleClientId(),
+      client_secret: googleClientSecret(),
       refresh_token: refresh,
       grant_type: "refresh_token",
     }),

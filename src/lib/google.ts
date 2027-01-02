@@ -19,6 +19,14 @@ export const GOOGLE_SCOPES = [
   CALENDAR_EVENTS_READ_SCOPE,
 ] as const;
 
+export function googleClientId(): string {
+  return process.env.GOOGLE_CLIENT_ID?.trim() ?? "";
+}
+
+export function googleClientSecret(): string {
+  return process.env.GOOGLE_CLIENT_SECRET?.trim() ?? "";
+}
+
 export function googleRedirectUri(request: Request): string {
   const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
   if (configured) return configured;

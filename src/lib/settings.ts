@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { googleClientId, googleClientSecret } from "./google";
 import { DEFAULT_TZ } from "./tz";
 
 export type AppSettings = {
@@ -89,7 +90,7 @@ export async function allowedEmailSet(): Promise<Set<string>> {
 }
 
 export function googleConfigured(): boolean {
-  return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim());
+  return Boolean(googleClientId() && googleClientSecret());
 }
 
 export function twilioConfigured(): boolean {

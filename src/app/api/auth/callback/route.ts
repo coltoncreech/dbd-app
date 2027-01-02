@@ -2,7 +2,7 @@ import { createSession, emailAllowed, sessionCookie } from "@/lib/auth";
 import { ensureStudioCalendar, storeGoogleTokens } from "@/lib/calendar";
 import { sql } from "@/lib/db";
 import { googleConfigured } from "@/lib/settings";
-import { googleRedirectUri, oauthCookie, safeEqual } from "@/lib/google";
+import { googleClientId, googleClientSecret, googleRedirectUri, oauthCookie, safeEqual } from "@/lib/google";
 import { appUrl } from "@/lib/public-origin";
 
 export const dynamic = "force-dynamic";
@@ -33,8 +33,8 @@ export async function GET(request: Request) {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       code,
-      client_id: process.env.GOOGLE_CLIENT_ID!.trim(),
-      client_secret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
+      client_id: googleClientId(),
+      client_secret: googleClientSecret(),
       redirect_uri: googleRedirectUri(request),
       grant_type: "authorization_code",
       code_verifier: verifier,
