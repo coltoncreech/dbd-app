@@ -42,7 +42,14 @@ export default function LoginPage() {
         </p>
         {error ? <div className="banner banner-dry">{error}</div> : null}
         {status?.googleConfigured ? (
-          <a className="btn" href="/api/auth/google">
+          <a
+            className="btn"
+            href="/api/auth/google"
+            onClick={(event) => {
+              event.preventDefault();
+              window.location.assign(`/api/auth/google?t=${Date.now()}`);
+            }}
+          >
             Continue with Google
           </a>
         ) : status && !status.googleConfigured ? (

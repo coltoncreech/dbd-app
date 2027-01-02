@@ -5,7 +5,9 @@ import { googleConfigured } from "@/lib/settings";
 import { googleClientId, googleClientSecret, googleRedirectUri, oauthCookie, safeEqual } from "@/lib/google";
 import { appUrl } from "@/lib/public-origin";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -75,7 +77,10 @@ export async function GET(request: Request) {
   });
   const session = await createSession(email, profile.name || email, false);
   const home = new URL(appUrl(request, "/"));
-  const headers = new Headers({ location: home.toString() });
+  const headers = new Headers({
+    location: home.toString(),
+    "cache-control": "private, no-store, max-age=0",
+  });
   headers.append("set-cookie", sessionCookie(session));
   headers.append("set-cookie", oauthCookie("dbd_oauth_state", "", 0));
   headers.append("set-cookie", oauthCookie("dbd_oauth_verifier", "", 0));
@@ -88,7 +93,10 @@ function cookieValue(cookie: string, name: string): string | undefined {
 }
 
 function redirectClearingOauth(location: URL): Response {
-  const headers = new Headers({ location: location.toString() });
+  const headers = new Headers({
+    location: location.toString(),
+    "cache-control": "private, no-store, max-age=0",
+  });
   headers.append("set-cookie", oauthCookie("dbd_oauth_state", "", 0));
   headers.append("set-cookie", oauthCookie("dbd_oauth_verifier", "", 0));
   return new Response(null, { status: 302, headers });

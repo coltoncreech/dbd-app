@@ -19,16 +19,33 @@ export const GOOGLE_SCOPES = [
   CALENDAR_EVENTS_READ_SCOPE,
 ] as const;
 
+function readSecret(name: "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET" | "GOOGLE_REDIRECT_URI"): string {
+  const raw = process.env[name];
+  if (typeof raw !== "string") return "";
+  let value = raw.replace(/^\uFEFF/, "").trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+    (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value.replace(/\s+/g, "");
+}
+
 export function googleClientId(): string {
-  return process.env.GOOGLE_CLIENT_ID?.trim() ?? "";
+  return readSecret("GOOGLE_CLIENT_ID");
 }
 
 export function googleClientSecret(): string {
-  return process.env.GOOGLE_CLIENT_SECRET?.trim() ?? "";
+  return readSecret("GOOGLE_CLIENT_SECRET");
+}
+
+export function googleClientIdPrefix(): string {
+  return googleClientId().slice(0, 13);
 }
 
 export function googleRedirectUri(request: Request): string {
-  const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
+  const configured = readSecret("GOOGLE_REDIRECT_URI");
   if (configured) return configured;
   if (process.env.CURSOR_APP_ID?.trim()) return PUBLISHED_GOOGLE_REDIRECT_URI;
   return appUrl(request, "/api/auth/callback");

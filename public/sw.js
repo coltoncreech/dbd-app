@@ -1,4 +1,4 @@
-const CACHE = "dbd-shell-v2";
+const CACHE = "dbd-shell-v3";
 const SHELL = ["/manifest.webmanifest", "/icon-192.png"];
 
 self.addEventListener("install", (event) => {

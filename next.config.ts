@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/login", headers: noStore },
       { source: "/api/auth/status", headers: noStore },
+      { source: "/api/auth/google", headers: noStore },
+      { source: "/api/auth/callback", headers: noStore },
       { source: "/sw.js", headers: noStore },
     ];
   },

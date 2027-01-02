@@ -19,8 +19,14 @@ const PUBLIC = [
 ];
 
 function withNoStore(response: NextResponse, pathname: string): NextResponse {
-  if (pathname === "/login" || pathname === "/api/auth/status" || pathname === "/sw.js") {
-    response.headers.set("Cache-Control", "private, no-store");
+  if (
+    pathname === "/login" ||
+    pathname === "/api/auth/status" ||
+    pathname === "/api/auth/google" ||
+    pathname === "/api/auth/callback" ||
+    pathname === "/sw.js"
+  ) {
+    response.headers.set("Cache-Control", "private, no-store, max-age=0");
   }
   return response;
 }

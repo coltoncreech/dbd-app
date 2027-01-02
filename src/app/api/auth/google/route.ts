@@ -1,8 +1,10 @@
-import { GOOGLE_SCOPES, googleClientId, googleRedirectUri, newPkceVerifier, oauthCookie, pkceChallenge } from "@/lib/google";
+import { GOOGLE_SCOPES, googleClientId, googleClientIdPrefix, googleRedirectUri, newPkceVerifier, oauthCookie, pkceChallenge } from "@/lib/google";
 import { newToken } from "@/lib/ids";
 import { googleConfigured } from "@/lib/settings";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function GET(request: Request) {
   if (!googleConfigured()) {
@@ -22,7 +24,12 @@ export async function GET(request: Request) {
   url.searchParams.set("state", state);
   url.searchParams.set("code_challenge", pkceChallenge(verifier));
   url.searchParams.set("code_challenge_method", "S256");
-  const headers = new Headers({ location: url.toString() });
+  console.info(`Google authorize client prefix ${googleClientIdPrefix()}`);
+  const headers = new Headers({
+    location: url.toString(),
+    "cache-control": "private, no-store, max-age=0",
+    pragma: "no-cache",
+  });
   headers.append("set-cookie", oauthCookie("dbd_oauth_state", state, 600));
   headers.append("set-cookie", oauthCookie("dbd_oauth_verifier", verifier, 600));
   return new Response(null, { status: 302, headers });
