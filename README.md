@@ -29,7 +29,7 @@ Until Google is configured, the published app offers labeled demo access so the 
 | --- | --- |
 | `GOOGLE_CLIENT_ID` | Google OAuth client |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client |
-| `GOOGLE_REDIRECT_URI` | Exact callback, `https://done-by-darcee.apps.grok.bot/api/auth/callback` |
+| `GOOGLE_REDIRECT_URI` | Exact Google redirect, `https://coltoncreech.github.io/dbd-auth/google/callback/`. The published app uses this when the secret is unset. |
 | `ALLOWED_EMAILS` | Darcee and Colton Google addresses |
 | `SQUARE_APPLICATION_ID` | Square application ID |
 | `SQUARE_APPLICATION_SECRET` | Square application secret |
@@ -128,16 +128,22 @@ Square bookings can also be imported live from Settings after Square is connecte
 
 Use Darcee’s Google account.
 
+Google Cloud does not accept `done-by-darcee.apps.grok.bot` as a redirect URI or consent-screen home page. The public pages live on GitHub Pages, and that callback forwards the Google response to the private app.
+
 1. Open Google Cloud Console and create a project.
 2. Turn on the Google Calendar API.
 3. Configure Google Auth Platform. Leave the app in Testing and add Darcee and Colton as test users.
-4. Under Data Access, add these scopes:
+4. Under Branding, set the home page to `https://coltoncreech.github.io/dbd-auth/` and the privacy policy to `https://coltoncreech.github.io/dbd-auth/privacy.html`.
+5. Add the authorized domain `coltoncreech.github.io`.
+6. Under Data Access, add these scopes:
    - `https://www.googleapis.com/auth/calendar.app.created`
    - `https://www.googleapis.com/auth/calendar.calendarlist.readonly`
    - `https://www.googleapis.com/auth/calendar.events.readonly`
-5. Create a Web application OAuth client with redirect URI `https://done-by-darcee.apps.grok.bot/api/auth/callback`.
-6. Save the client ID and secret in App Secrets, along with `ALLOWED_EMAILS`.
-7. In the app, connect Google Calendar. If it was connected earlier, tap Allow personal calendars and approve the new read access.
+7. Create a Web application OAuth client with redirect URI `https://coltoncreech.github.io/dbd-auth/google/callback/`.
+8. Save the client ID and secret in App Secrets, along with `ALLOWED_EMAILS` and `GOOGLE_REDIRECT_URI` set to that same redirect URI.
+9. In the app, connect Google Calendar. If it was connected earlier, tap Allow personal calendars and approve the new read access.
+
+The GitHub Pages callback holds no client secret. It only forwards the query string to the private app, which checks state and PKCE before exchanging the code.
 
 ## Books
 

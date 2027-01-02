@@ -1,4 +1,8 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { appUrl } from "./public-origin";
+
+export const PUBLISHED_GOOGLE_REDIRECT_URI = "https://coltoncreech.github.io/dbd-auth/google/callback/";
+export const APP_GOOGLE_CALLBACK = "https://done-by-darcee.apps.grok.bot/api/auth/callback";
 
 export const STUDIO_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.app.created";
 export const CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly";
@@ -18,7 +22,27 @@ export const GOOGLE_SCOPES = [
 export function googleRedirectUri(request: Request): string {
   const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
   if (configured) return configured;
+  if (process.env.CURSOR_APP_ID?.trim()) return PUBLISHED_GOOGLE_REDIRECT_URI;
   return appUrl(request, "/api/auth/callback");
+}
+
+export function newPkceVerifier(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function pkceChallenge(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
+
+export function safeEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function oauthCookie(name: string, value: string, maxAge: number): string {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 
 export function hasPersonalReadScopes(granted: string | null | undefined): boolean {

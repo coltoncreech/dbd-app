@@ -1,4 +1,4 @@
-import { GOOGLE_SCOPES, googleRedirectUri } from "@/lib/google";
+import { GOOGLE_SCOPES, googleRedirectUri, newPkceVerifier, oauthCookie, pkceChallenge } from "@/lib/google";
 import { newToken } from "@/lib/ids";
 import { googleConfigured } from "@/lib/settings";
 
@@ -9,6 +9,7 @@ export async function GET(request: Request) {
     return Response.redirect(new URL("/login?error=google", request.url));
   }
   const state = newToken(16);
+  const verifier = newPkceVerifier();
   const redirectUri = googleRedirectUri(request);
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", process.env.GOOGLE_CLIENT_ID!.trim());
@@ -19,12 +20,10 @@ export async function GET(request: Request) {
   url.searchParams.set("include_granted_scopes", "true");
   url.searchParams.set("prompt", "consent");
   url.searchParams.set("state", state);
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  return new Response(null, {
-    status: 302,
-    headers: {
-      location: url.toString(),
-      "set-cookie": `dbd_oauth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`,
-    },
-  });
+  url.searchParams.set("code_challenge", pkceChallenge(verifier));
+  url.searchParams.set("code_challenge_method", "S256");
+  const headers = new Headers({ location: url.toString() });
+  headers.append("set-cookie", oauthCookie("dbd_oauth_state", state, 600));
+  headers.append("set-cookie", oauthCookie("dbd_oauth_verifier", verifier, 600));
+  return new Response(null, { status: 302, headers });
 }

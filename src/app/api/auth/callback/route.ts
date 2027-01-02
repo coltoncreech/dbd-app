@@ -2,7 +2,7 @@ import { createSession, emailAllowed, sessionCookie } from "@/lib/auth";
 import { ensureStudioCalendar, storeGoogleTokens } from "@/lib/calendar";
 import { sql } from "@/lib/db";
 import { googleConfigured } from "@/lib/settings";
-import { googleRedirectUri } from "@/lib/google";
+import { googleRedirectUri, oauthCookie, safeEqual } from "@/lib/google";
 import { appUrl } from "@/lib/public-origin";
 
 export const dynamic = "force-dynamic";
@@ -12,12 +12,20 @@ export async function GET(request: Request) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const cookie = request.headers.get("cookie") ?? "";
-  const expected = cookie.match(/(?:^|; )dbd_oauth_state=([^;]+)/)?.[1];
+  const expected = cookieValue(cookie, "dbd_oauth_state");
+  const verifier = cookieValue(cookie, "dbd_oauth_verifier");
   const login = new URL(appUrl(request, "/login"));
 
-  if (!googleConfigured() || !code || !state || !expected || state !== expected) {
+  if (
+    !googleConfigured() ||
+    !code ||
+    !state ||
+    !expected ||
+    !verifier ||
+    !safeEqual(state, expected)
+  ) {
     login.searchParams.set("error", "oauth");
-    return Response.redirect(login);
+    return redirectClearingOauth(login);
   }
 
   const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
@@ -29,6 +37,7 @@ export async function GET(request: Request) {
       client_secret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
       redirect_uri: googleRedirectUri(request),
       grant_type: "authorization_code",
+      code_verifier: verifier,
     }),
   });
   const tokens = (await tokenRes.json()) as {
@@ -39,7 +48,7 @@ export async function GET(request: Request) {
   };
   if (!tokens.access_token) {
     login.searchParams.set("error", "token");
-    return Response.redirect(login);
+    return redirectClearingOauth(login);
   }
   const scopes = tokens.scope || (await grantedScopes(tokens.access_token));
 
@@ -50,7 +59,7 @@ export async function GET(request: Request) {
   const email = profile.email?.toLowerCase() ?? "";
   if (!email || !(await emailAllowed(email))) {
     login.searchParams.set("error", "allowlist");
-    return Response.redirect(login);
+    return redirectClearingOauth(login);
   }
 
   await storeGoogleTokens({
@@ -66,13 +75,23 @@ export async function GET(request: Request) {
   });
   const session = await createSession(email, profile.name || email, false);
   const home = new URL(appUrl(request, "/"));
-  return new Response(null, {
-    status: 302,
-    headers: {
-      location: home.toString(),
-      "set-cookie": sessionCookie(session),
-    },
-  });
+  const headers = new Headers({ location: home.toString() });
+  headers.append("set-cookie", sessionCookie(session));
+  headers.append("set-cookie", oauthCookie("dbd_oauth_state", "", 0));
+  headers.append("set-cookie", oauthCookie("dbd_oauth_verifier", "", 0));
+  return new Response(null, { status: 302, headers });
+}
+
+function cookieValue(cookie: string, name: string): string | undefined {
+  const match = cookie.match(new RegExp(`(?:^|; )${name}=([^;]+)`));
+  return match?.[1];
+}
+
+function redirectClearingOauth(location: URL): Response {
+  const headers = new Headers({ location: location.toString() });
+  headers.append("set-cookie", oauthCookie("dbd_oauth_state", "", 0));
+  headers.append("set-cookie", oauthCookie("dbd_oauth_verifier", "", 0));
+  return new Response(null, { status: 302, headers });
 }
 
 async function grantedScopes(accessToken: string): Promise<string> {
