@@ -19,17 +19,21 @@ export const GOOGLE_SCOPES = [
   CALENDAR_EVENTS_READ_SCOPE,
 ] as const;
 
-function readSecret(name: "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET" | "GOOGLE_REDIRECT_URI"): string {
-  const raw = process.env[name];
+export function plainSecret(raw: string | undefined): string {
   if (typeof raw !== "string") return "";
   let value = raw.replace(/^\uFEFF/, "").trim();
+  value = value.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").trim();
   if (
     (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
     (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
   ) {
     value = value.slice(1, -1).trim();
   }
-  return value.replace(/\s+/g, "");
+  return value;
+}
+
+function readSecret(name: "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET" | "GOOGLE_REDIRECT_URI"): string {
+  return plainSecret(process.env[name]).replace(/\s+/g, "");
 }
 
 export function googleClientId(): string {
@@ -66,7 +70,8 @@ export function safeEqual(left: string, right: string): boolean {
 }
 
 export function oauthCookie(name: string, value: string, maxAge: number): string {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  const secure =
+    process.env.NODE_ENV === "production" || Boolean(process.env.CURSOR_APP_ID?.trim()) ? "; Secure" : "";
   return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 

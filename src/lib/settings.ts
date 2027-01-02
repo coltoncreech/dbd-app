@@ -1,5 +1,5 @@
 import { sql } from "./db";
-import { googleClientId, googleClientSecret } from "./google";
+import { googleClientId, googleClientSecret, plainSecret } from "./google";
 import { DEFAULT_TZ } from "./tz";
 
 export type AppSettings = {
@@ -74,7 +74,7 @@ export async function saveSettings(patch: Partial<AppSettings>): Promise<AppSett
 }
 
 export function envAllowedEmails(): string[] {
-  return (process.env.ALLOWED_EMAILS ?? "")
+  return plainSecret(process.env.ALLOWED_EMAILS)
     .split(/[,;\s]+/)
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
