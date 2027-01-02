@@ -18,6 +18,13 @@ const PUBLIC = [
   "/og.jpg",
 ];
 
+function withNoStore(response: NextResponse, pathname: string): NextResponse {
+  if (pathname === "/login" || pathname === "/api/auth/status" || pathname === "/sw.js") {
+    response.headers.set("Cache-Control", "private, no-store");
+  }
+  return response;
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
@@ -25,7 +32,7 @@ export function middleware(request: NextRequest) {
     pathname.startsWith("/favicon") ||
     PUBLIC.some((path) => pathname === path || pathname.startsWith(path + "/"))
   ) {
-    return NextResponse.next();
+    return withNoStore(NextResponse.next(), pathname);
   }
   const session = request.cookies.get("dbd_session")?.value;
   if (!session) {

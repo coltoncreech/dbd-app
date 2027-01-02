@@ -12,10 +12,13 @@ export default function LoginPage() {
     const code = params.get("error");
     if (code === "allowlist") setError("That Google account is not on the allowlist.");
     else if (code) setError("Google sign-in did not finish. Try again.");
-    fetch("/api/auth/status")
-      .then((r) => r.json())
+    fetch("/api/auth/status", { cache: "no-store" })
+      .then((r) => {
+        if (!r.ok) throw new Error("status");
+        return r.json();
+      })
       .then(setStatus)
-      .catch(() => setStatus({ googleConfigured: false, demoAvailable: true }));
+      .catch(() => setError("Could not check sign-in. Reload this page."));
   }, []);
 
   async function demo() {
@@ -42,7 +45,7 @@ export default function LoginPage() {
           <a className="btn" href="/api/auth/google">
             Continue with Google
           </a>
-        ) : (
+        ) : status && !status.googleConfigured ? (
           <>
             <div className="banner banner-dry">
               Google sign-in is not configured yet. Use demo access to explore the sample studio. Add Google OAuth and the allowlist before importing real client data.
@@ -51,7 +54,7 @@ export default function LoginPage() {
               {busy ? "Opening studio…" : "Enter demo studio"}
             </button>
           </>
-        )}
+        ) : null}
       </div>
     </main>
   );
